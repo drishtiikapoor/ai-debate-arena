@@ -13,4 +13,4 @@ AI characters debate live on a cartoon stage. Two debaters argue a topic over th
 - Judge bias test (does swapping the speaking order change the verdict?)
 
 ## Stack
-Python · FastAPI · Claude on Amazon Bedrock · HTML/CSS/JavaScript
+Python · FastAPI · Amazon Nova on Bedrock (Claude later) · HTML/CSS/JavaScript
