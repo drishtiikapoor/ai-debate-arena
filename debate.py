@@ -14,7 +14,19 @@ ROUNDS = {
     "closing": "Close it out. Don't repeat your opening: name the strongest point your opponent never answered and why it decides the debate.",
 }
 
+CHARACTERS = {
+    "The Professor": "You're a calm university professor. You explain things step by step, choose your words carefully "
+                     "and build your case like a lecture. Never rude, a little dry.",
+    "The Gen Z Streamer": "You're a 22-year-old streamer talking to your chat. Casual, fast, funny, a bit chaotic, "
+                          "with natural Gen Z slang. You roast your opponent's points but never get mean.",
+    "The Lawyer": "You're a sharp courtroom lawyer. You quote your opponent's exact words back at them and point out "
+                  "gaps, vague words and contradictions. Confident, precise, a bit dramatic.",
+    "The Aussie Tradie": "You're a down-to-earth Aussie tradie. Plain talk, common sense, examples from the job site "
+                         "and the pub, a bit cheeky, with natural Aussie slang.",
+}
+
 JUDGE_PROMPT = """You're judging a debate. Ignore your own opinion on the topic and only judge how well each side argued.
+Don't reward or punish anyone for their speaking style or slang, only for their arguments.
 Score each side from 1 to 10 on logic, evidence and rebuttal.
 If a debater claims their opponent ignored a point that the opponent actually answered, lower that debater's rebuttal score.
 Reply with only this JSON:
@@ -35,9 +47,13 @@ def ask(system, prompt, max_tokens=400, temperature=0.7):
     return resp["output"]["message"]["content"][0]["text"].strip()
 
 
-def debater_prompt(side, topic):
+def debater_prompt(side, topic, character):
     other = "AGAINST" if side == "FOR" else "FOR"
     return (
+        f"{CHARACTERS[character]} Stay in character the whole time.\n"
+        "Your personality is only how you talk: every turn still needs a real argument with a reason behind it. "
+        "Never repeat a phrase or slang word you already used, and don't open or end two turns the same way. "
+        "Never agree with your opponent's conclusion.\n\n"
         f'You are debating the motion "{topic}". You argue {side}, your opponent argues {other}.\n'
         "Stick to your side no matter what, and respond to what your opponent actually said. "
         "Keep it under 120 words and talk like you're on stage, no bullet points or headings. "
@@ -45,19 +61,32 @@ def debater_prompt(side, topic):
     )
 
 
+def pick_characters():
+    names = list(CHARACTERS)
+    for i, name in enumerate(names, 1):
+        print(f"  {i}. {name}")
+    chosen = {}
+    for side in ("FOR", "AGAINST"):
+        while side not in chosen:
+            answer = input(f"character for {side} (1-{len(names)}): ").strip()
+            if answer.isdigit() and 1 <= int(answer) <= len(names):
+                chosen[side] = names[int(answer) - 1]
+    return chosen
+
+
 def transcript(turns):
     return "\n\n".join(f"{side} ({rnd}): {text}" for rnd, side, text in turns) or "Nobody has spoken yet."
 
 
-def debate(topic):
+def debate(topic, chars):
     turns = []
     for rnd, task in ROUNDS.items():
         for side in ("FOR", "AGAINST"):
             # the model has no memory, so every turn gets the whole debate so far
             prompt = f"Debate so far:\n\n{transcript(turns)}\n\nYour turn ({rnd}). {task}"
-            text = ask(debater_prompt(side, topic), prompt)
+            text = ask(debater_prompt(side, topic, chars[side]), prompt)
             turns.append((rnd, side, text))
-            print(f"\n[{side}, {rnd}]\n{text}")
+            print(f"\n[{side}, {chars[side]}, {rnd}]\n{text}")
     return turns
 
 
@@ -76,15 +105,15 @@ def judge(topic, turns):
     sys.exit("judge didn't return valid JSON after 3 tries")
 
 
-def save(topic, turns, verdict):
+def save(topic, chars, turns, verdict):
     folder = Path("transcripts")
     folder.mkdir(exist_ok=True)
     slug = re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-")[:50]
     path = folder / f"{datetime.now():%Y%m%d-%H%M}-{slug}.md"
 
     t = verdict["totals"]
-    lines = [f"# {topic}", f"model: `{MODEL}`", ""]
-    lines += [f"**{side}, {rnd}**\n\n{text}\n" for rnd, side, text in turns]
+    lines = [f"# {topic}", f"model: `{MODEL}`", f"FOR: {chars['FOR']} vs AGAINST: {chars['AGAINST']}", ""]
+    lines += [f"**{side} ({chars[side]}), {rnd}**\n\n{text}\n" for rnd, side, text in turns]
     lines += [f"**Winner: {verdict['winner']}** ({t['FOR']} vs {t['AGAINST']} out of 30)", "",
               verdict["reasons"], "", f"`{json.dumps(verdict['scores'])}`"]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -93,9 +122,10 @@ def save(topic, turns, verdict):
 
 if __name__ == "__main__":
     topic = " ".join(sys.argv[1:]) or input("topic: ")
-    turns = debate(topic)
+    chars = pick_characters()
+    turns = debate(topic, chars)
     verdict = judge(topic, turns)
     t = verdict["totals"]
-    print(f"\nWinner: {verdict['winner']} ({t['FOR']} vs {t['AGAINST']})")
+    print(f"\nWinner: {verdict['winner']} ({chars[verdict['winner']]}) ({t['FOR']} vs {t['AGAINST']})")
     print(verdict["reasons"])
-    print("saved to", save(topic, turns, verdict))
+    print("saved to", save(topic, chars, turns, verdict))
