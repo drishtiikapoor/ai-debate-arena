@@ -102,7 +102,7 @@ def judge(topic, turns):
                 return verdict
         except (ValueError, KeyError, TypeError):
             pass
-    sys.exit("judge didn't return valid JSON after 3 tries")
+    raise RuntimeError("judge didn't return valid JSON after 3 tries")
 
 
 def save(topic, chars, turns, verdict):
