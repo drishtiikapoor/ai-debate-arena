@@ -19,6 +19,10 @@
   .who { font-weight: 700; }
   .verdict { background: #fff6c2; border-left: 6px solid #ffd400; padding: 12px 16px; border-radius: 8px; margin-top: 24px; }
   #status { color: #666; }
+  #past { list-style: none; padding: 0; }
+  #past button { background: none; color: inherit; text-align: left; font-weight: 400; padding: 8px 0; border-bottom: 1px solid #eee; border-radius: 0; }
+  #past button:hover { text-decoration: underline; }
+  #past small { color: #666; }
 </style>
 </head>
 <body>
@@ -36,6 +40,9 @@
 
 <p id="status"></p>
 <div id="debate"></div>
+
+<h2>Past debates</h2>
+<ul id="past"></ul>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -61,6 +68,38 @@ function addBox(className, title, text) {
   return body;
 }
 
+function addVerdict(winner, name, forTotal, againstTotal, reasons) {
+  addBox("verdict", `Winner: ${winner} (${name}), ${forTotal} vs ${againstTotal}`, reasons);
+}
+
+async function loadPast() {
+  const debates = await (await fetch("/debates")).json();
+  $("past").innerHTML = "";
+  for (const d of debates) {
+    const button = document.createElement("button");
+    button.textContent = `${d.topic} `;
+    const info = document.createElement("small");
+    info.textContent = `${d.for_character} vs ${d.against_character} · ${d.winner} won ${d.for_total}-${d.against_total} · ${d.created_at.slice(0, 16).replace("T", " ")}`;
+    button.append(info);
+    button.onclick = () => openDebate(d.id);
+    const item = document.createElement("li");
+    item.append(button);
+    $("past").append(item);
+  }
+}
+
+async function openDebate(id) {
+  const d = await (await fetch("/debates/" + id)).json();
+  const chars = { FOR: d.for_character, AGAINST: d.against_character };
+  $("debate").innerHTML = "";
+  $("status").textContent = "Replay: " + d.topic;
+  for (const t of d.turns) {
+    addBox("turn " + t.side, `${t.side} · ${chars[t.side]} · ${t.round}`, t.text);
+  }
+  addVerdict(d.winner, chars[d.winner], d.for_total, d.against_total, d.reasons);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
 let speech;
 
 function show(event) {
@@ -69,9 +108,9 @@ function show(event) {
   } else if (event.type === "text") {
     speech.textContent += event.text;
   } else if (event.type === "verdict") {
-    const name = event.characters[event.winner];
-    addBox("verdict", `Winner: ${event.winner} (${name}), ${event.totals.FOR} vs ${event.totals.AGAINST}`, event.reasons);
+    addVerdict(event.winner, event.characters[event.winner], event.totals.FOR, event.totals.AGAINST, event.reasons);
     $("status").textContent = "";
+    loadPast();
   } else if (event.type === "error") {
     $("status").textContent = "Something went wrong: " + event.message;
   }
@@ -115,6 +154,7 @@ $("form").addEventListener("submit", async e => {
 });
 
 loadCharacters();
+loadPast();
 </script>
 </body>
 </html>

@@ -6,6 +6,8 @@ from pathlib import Path
 
 import boto3
 
+from db import save_debate
+
 MODEL = "global.amazon.nova-2-lite-v1:0"
 
 ROUNDS = {
@@ -152,3 +154,4 @@ if __name__ == "__main__":
     print(f"\nWinner: {verdict['winner']} ({chars[verdict['winner']]}) ({t['FOR']} vs {t['AGAINST']})")
     print(verdict["reasons"])
     print("saved to", save(topic, chars, turns, verdict))
+    print("debate id", save_debate(topic, MODEL, chars, turns, verdict))

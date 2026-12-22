@@ -4,7 +4,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from debate import CHARACTERS, debate, judge, save
+from db import get_debate, list_debates, save_debate
+from debate import CHARACTERS, MODEL, debate, judge, save
 
 app = FastAPI()
 
@@ -25,6 +26,19 @@ def characters():
     return list(CHARACTERS)
 
 
+@app.get("/debates")
+def past_debates():
+    return list_debates()
+
+
+@app.get("/debates/{debate_id}")
+def one_debate(debate_id: int):
+    found = get_debate(debate_id)
+    if found is None:
+        raise HTTPException(404, "no debate with that id")
+    return found
+
+
 @app.post("/debate")
 def run_debate(req: DebateRequest):
     chars = {"FOR": req.for_character, "AGAINST": req.against_character}
@@ -43,6 +57,7 @@ def run_debate(req: DebateRequest):
             yield json.dumps({"type": "error", "message": str(e)}) + "\n"
             return
         save(req.topic, chars, turns, verdict)
-        yield json.dumps({"type": "verdict", "characters": chars, **verdict}) + "\n"
+        debate_id = save_debate(req.topic, MODEL, chars, turns, verdict)
+        yield json.dumps({"type": "verdict", "id": debate_id, "characters": chars, **verdict}) + "\n"
 
     return StreamingResponse(events(), media_type="application/x-ndjson")
