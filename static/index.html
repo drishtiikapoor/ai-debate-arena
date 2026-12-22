@@ -58,13 +58,30 @@ function addBox(className, title, text) {
   body.textContent = text;
   box.append(who, body);
   $("debate").append(box);
+  return body;
+}
+
+let speech;
+
+function show(event) {
+  if (event.type === "turn") {
+    speech = addBox("turn " + event.side, `${event.side} · ${event.character} · ${event.round}`, "");
+  } else if (event.type === "text") {
+    speech.textContent += event.text;
+  } else if (event.type === "verdict") {
+    const name = event.characters[event.winner];
+    addBox("verdict", `Winner: ${event.winner} (${name}), ${event.totals.FOR} vs ${event.totals.AGAINST}`, event.reasons);
+    $("status").textContent = "";
+  } else if (event.type === "error") {
+    $("status").textContent = "Something went wrong: " + event.message;
+  }
 }
 
 $("form").addEventListener("submit", async e => {
   e.preventDefault();
   $("start").disabled = true;
   $("debate").innerHTML = "";
-  $("status").textContent = "Debating... this takes about a minute.";
+  $("status").textContent = "Debating...";
 
   const res = await fetch("/debate", {
     method: "POST",
@@ -78,14 +95,21 @@ $("form").addEventListener("submit", async e => {
 
   if (!res.ok) {
     $("status").textContent = "Something went wrong: " + (await res.text());
-  } else {
-    const data = await res.json();
-    for (const t of data.turns) {
-      addBox("turn " + t.side, `${t.side} · ${data.characters[t.side]} · ${t.round}`, t.text);
+    $("start").disabled = false;
+    return;
+  }
+
+  // pieces can arrive cut in the middle of a line, so keep the unfinished part for next time
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let leftover = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const lines = (leftover + value).split("\n");
+    leftover = lines.pop();
+    for (const line of lines) {
+      if (line) show(JSON.parse(line));
     }
-    const v = data.verdict;
-    addBox("verdict", `Winner: ${v.winner} (${data.characters[v.winner]}), ${v.totals.FOR} vs ${v.totals.AGAINST}`, v.reasons);
-    $("status").textContent = "";
   }
   $("start").disabled = false;
 });

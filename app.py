@@ -1,5 +1,7 @@
+import json
+
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from debate import CHARACTERS, debate, judge, save
@@ -31,11 +33,16 @@ def run_debate(req: DebateRequest):
     if any(c not in CHARACTERS for c in chars.values()):
         raise HTTPException(400, f"pick characters from: {', '.join(CHARACTERS)}")
 
-    turns = debate(req.topic, chars)
-    verdict = judge(req.topic, turns)
-    save(req.topic, chars, turns, verdict)
-    return {
-        "characters": chars,
-        "turns": [{"round": rnd, "side": side, "text": text} for rnd, side, text in turns],
-        "verdict": verdict,
-    }
+    def events():
+        turns = []
+        for event in debate(req.topic, chars, turns):
+            yield json.dumps(event) + "\n"
+        try:
+            verdict = judge(req.topic, turns)
+        except RuntimeError as e:
+            yield json.dumps({"type": "error", "message": str(e)}) + "\n"
+            return
+        save(req.topic, chars, turns, verdict)
+        yield json.dumps({"type": "verdict", "characters": chars, **verdict}) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")

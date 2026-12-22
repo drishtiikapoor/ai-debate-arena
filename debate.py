@@ -47,6 +47,18 @@ def ask(system, prompt, max_tokens=400, temperature=0.7):
     return resp["output"]["message"]["content"][0]["text"].strip()
 
 
+def ask_stream(system, prompt, max_tokens=400, temperature=0.7):
+    resp = client.converse_stream(
+        modelId=MODEL,
+        system=[{"text": system}],
+        messages=[{"role": "user", "content": [{"text": prompt}]}],
+        inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
+    )
+    for event in resp["stream"]:
+        if "contentBlockDelta" in event:
+            yield event["contentBlockDelta"]["delta"].get("text", "")
+
+
 def debater_prompt(side, topic, character):
     other = "AGAINST" if side == "FOR" else "FOR"
     return (
@@ -78,16 +90,17 @@ def transcript(turns):
     return "\n\n".join(f"{side} ({rnd}): {text}" for rnd, side, text in turns) or "Nobody has spoken yet."
 
 
-def debate(topic, chars):
-    turns = []
+def debate(topic, chars, turns):
     for rnd, task in ROUNDS.items():
         for side in ("FOR", "AGAINST"):
+            yield {"type": "turn", "round": rnd, "side": side, "character": chars[side]}
             # the model has no memory, so every turn gets the whole debate so far
             prompt = f"Debate so far:\n\n{transcript(turns)}\n\nYour turn ({rnd}). {task}"
-            text = ask(debater_prompt(side, topic, chars[side]), prompt)
-            turns.append((rnd, side, text))
-            print(f"\n[{side}, {chars[side]}, {rnd}]\n{text}")
-    return turns
+            text = ""
+            for piece in ask_stream(debater_prompt(side, topic, chars[side]), prompt):
+                text += piece
+                yield {"type": "text", "text": piece}
+            turns.append((rnd, side, text.strip()))
 
 
 def judge(topic, turns):
@@ -123,7 +136,13 @@ def save(topic, chars, turns, verdict):
 if __name__ == "__main__":
     topic = " ".join(sys.argv[1:]) or input("topic: ")
     chars = pick_characters()
-    turns = debate(topic, chars)
+    turns = []
+    for event in debate(topic, chars, turns):
+        if event["type"] == "turn":
+            print(f"\n\n[{event['side']}, {event['character']}, {event['round']}]")
+        else:
+            print(event["text"], end="", flush=True)
+    print()
     verdict = judge(topic, turns)
     t = verdict["totals"]
     print(f"\nWinner: {verdict['winner']} ({chars[verdict['winner']]}) ({t['FOR']} vs {t['AGAINST']})")
