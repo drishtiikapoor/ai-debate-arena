@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Debate Arena</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; color: #16161d; }
+  h1 { margin-bottom: 4px; }
+  form { display: grid; gap: 12px; margin: 24px 0; }
+  label { font-weight: 600; }
+  input, select, button { font: inherit; padding: 10px; border: 1px solid #ccc; border-radius: 8px; width: 100%; box-sizing: border-box; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  button { background: #16161d; color: #fff; border: 0; cursor: pointer; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .turn { padding: 12px 16px; border-radius: 8px; margin: 12px 0; }
+  .FOR { background: #ffe9e6; border-left: 6px solid #ff4b3a; }
+  .AGAINST { background: #e8edff; border-left: 6px solid #2f5bff; }
+  .who { font-weight: 700; }
+  .verdict { background: #fff6c2; border-left: 6px solid #ffd400; padding: 12px 16px; border-radius: 8px; margin-top: 24px; }
+  #status { color: #666; }
+</style>
+</head>
+<body>
+<h1>AI Debate Arena</h1>
+<p>Pick a topic and two characters. The judge decides who argued better.</p>
+
+<form id="form">
+  <label>Topic <input id="topic" placeholder="pineapple belongs on pizza" required></label>
+  <div class="sides">
+    <label>FOR <select id="for"></select></label>
+    <label>AGAINST <select id="against"></select></label>
+  </div>
+  <button id="start">Start debate</button>
+</form>
+
+<p id="status"></p>
+<div id="debate"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+async function loadCharacters() {
+  const names = await (await fetch("/characters")).json();
+  for (const select of [$("for"), $("against")]) {
+    select.innerHTML = names.map(n => `<option>${n}</option>`).join("");
+  }
+  $("against").selectedIndex = 1;
+}
+
+function addBox(className, title, text) {
+  const box = document.createElement("div");
+  box.className = className;
+  const who = document.createElement("div");
+  who.className = "who";
+  who.textContent = title;
+  const body = document.createElement("p");
+  body.textContent = text;
+  box.append(who, body);
+  $("debate").append(box);
+}
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("start").disabled = true;
+  $("debate").innerHTML = "";
+  $("status").textContent = "Debating... this takes about a minute.";
+
+  const res = await fetch("/debate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      topic: $("topic").value,
+      for_character: $("for").value,
+      against_character: $("against").value,
+    }),
+  });
+
+  if (!res.ok) {
+    $("status").textContent = "Something went wrong: " + (await res.text());
+  } else {
+    const data = await res.json();
+    for (const t of data.turns) {
+      addBox("turn " + t.side, `${t.side} · ${data.characters[t.side]} · ${t.round}`, t.text);
+    }
+    const v = data.verdict;
+    addBox("verdict", `Winner: ${v.winner} (${data.characters[v.winner]}), ${v.totals.FOR} vs ${v.totals.AGAINST}`, v.reasons);
+    $("status").textContent = "";
+  }
+  $("start").disabled = false;
+});
+
+loadCharacters();
+</script>
+</body>
+</html>

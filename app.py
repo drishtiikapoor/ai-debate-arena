@@ -1,9 +1,15 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from debate import CHARACTERS, debate, judge, save
 
 app = FastAPI()
+
+
+@app.get("/")
+def home():
+    return FileResponse("static/index.html")
 
 
 class DebateRequest(BaseModel):
