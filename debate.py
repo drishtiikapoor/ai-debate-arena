@@ -29,6 +29,7 @@ JUDGE_PROMPT = """You're judging a debate. Ignore your own opinion on the topic 
 Don't reward or punish anyone for their speaking style or slang, only for their arguments.
 Score each side from 1 to 10 on logic, evidence and rebuttal.
 If a debater claims their opponent ignored a point that the opponent actually answered, lower that debater's rebuttal score.
+FOR must argue the motion is true and AGAINST that it is false. A side that argues the wrong position gets 1 on everything.
 Reply with only this JSON:
 {"winner": "FOR or AGAINST",
  "scores": {"FOR": {"logic": 0, "evidence": 0, "rebuttal": 0}, "AGAINST": {"logic": 0, "evidence": 0, "rebuttal": 0}},
@@ -61,12 +62,15 @@ def ask_stream(system, prompt, max_tokens=400, temperature=0.7):
 
 def debater_prompt(side, topic, character):
     other = "AGAINST" if side == "FOR" else "FOR"
+    goal = "TRUE" if side == "FOR" else "FALSE"
     return (
         f"{CHARACTERS[character]} Stay in character the whole time.\n"
         "Your personality is only how you talk: every turn still needs a real argument with a reason behind it. "
         "Never repeat a phrase or slang word you already used, and don't open or end two turns the same way. "
         "Never agree with your opponent's conclusion.\n\n"
         f'You are debating the motion "{topic}". You argue {side}, your opponent argues {other}.\n'
+        f'Your job is to convince the audience that this statement is {goal}: "{topic}". '
+        "Read it carefully, especially if it contains a \"not\".\n"
         "Stick to your side no matter what, and respond to what your opponent actually said. "
         "Keep it under 120 words and talk like you're on stage, no bullet points or headings. "
         "Don't make up stats, studies or quotes. Only write your own lines."
