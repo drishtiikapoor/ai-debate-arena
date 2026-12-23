@@ -4,48 +4,210 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Debate Arena</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
 <style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 16px; color: #16161d; }
-  h1 { margin-bottom: 4px; }
-  form { display: grid; gap: 12px; margin: 24px 0; }
-  label { font-weight: 600; }
-  input, select, button { font: inherit; padding: 10px; border: 1px solid #ccc; border-radius: 8px; width: 100%; box-sizing: border-box; }
-  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  button { background: #16161d; color: #fff; border: 0; cursor: pointer; font-weight: 600; }
-  button:disabled { opacity: .5; cursor: wait; }
-  .turn { padding: 12px 16px; border-radius: 8px; margin: 12px 0; }
-  .FOR { background: #ffe9e6; border-left: 6px solid #ff4b3a; }
-  .AGAINST { background: #e8edff; border-left: 6px solid #2f5bff; }
-  .who { font-weight: 700; }
-  .verdict { background: #fff6c2; border-left: 6px solid #ffd400; padding: 12px 16px; border-radius: 8px; margin-top: 24px; }
-  #status { color: #666; }
-  #past { list-style: none; padding: 0; }
-  #past button { background: none; color: inherit; text-align: left; font-weight: 400; padding: 8px 0; border-bottom: 1px solid #eee; border-radius: 0; }
-  #past button:hover { text-decoration: underline; }
-  #past small { color: #666; }
+  :root {
+    --paper: #f3efe7;
+    --ink: #151412;
+    --muted: #7a7266;
+    --line: #d8d0c2;
+    --for: #c8402e;
+    --against: #2448c4;
+    --judge: #b8901c;
+    --serif: "Instrument Serif", Georgia, serif;
+    --sans: "Geist", system-ui, sans-serif;
+    --mono: "Geist Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 var(--sans); }
+  main { max-width: 1080px; margin: 0 auto; padding: 0 24px 80px; }
+
+  .top, .kicker, h2, .who, figcaption small, .badge, #status, button, #past small {
+    font-family: var(--mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+  }
+  .top { display: flex; justify-content: space-between; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--ink); }
+  .top span:last-child { color: var(--muted); }
+
+  form { padding: 48px 0 8px; }
+  .kicker { display: block; color: var(--muted); margin-bottom: 12px; }
+  #topic {
+    display: block; width: 100%; border: 0; padding: 0; background: none; resize: none; color: var(--ink);
+    font: clamp(40px, 7vw, 84px)/1.05 var(--serif); letter-spacing: -.01em; field-sizing: content;
+  }
+  #topic::placeholder { color: #bcb3a4; }
+  #topic:focus { outline: none; }
+  #topic:focus-visible { box-shadow: 0 2px 0 var(--ink); }
+  .matchup { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px; margin: 24px 0 32px; }
+  .matchup select {
+    appearance: none; border: 0; border-bottom: 1px solid currentColor; border-radius: 0; background: none;
+    padding: 0 22px 2px 0; font: 30px/1.2 var(--serif); cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+    background-position: right 6px top 55%, right 0 top 55%; background-size: 6px 6px; background-repeat: no-repeat;
+  }
+  #for { color: var(--for); }
+  #against { color: var(--against); }
+  .v { font: italic 30px var(--serif); color: var(--muted); }
+  button { border: 0; border-radius: 0; background: var(--ink); color: var(--paper); padding: 16px 26px; cursor: pointer; transition: background .2s, transform .1s; }
+  button:hover { background: var(--for); }
+  button:active { transform: translateY(1px); }
+  button:disabled { background: var(--muted); cursor: wait; }
+
+  .stage { display: grid; grid-template-columns: 1fr .7fr 1fr; align-items: end; gap: 36px; margin-top: 56px; padding-top: 36px; border-top: 1px solid var(--ink); }
+  .person { margin: 0; transition: opacity .4s; }
+  .stage.live .person:not(.speaking):not(.won) { opacity: .5; }
+  .face { position: relative; aspect-ratio: 1; overflow: hidden; background: #e4ded3; display: grid; place-items: center; font: 56px var(--serif); color: #a99f8f; }
+  .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.05); transition: filter .5s; }
+  .speaking .face img, .won .face img { filter: none; }
+  .face .talk, .face.open .closed { visibility: hidden; }
+  .face.open .talk { visibility: visible; }
+  figcaption { margin-top: 14px; padding-top: 10px; border-top: 3px solid; }
+  .FOR figcaption { border-color: var(--for); }
+  .AGAINST figcaption { border-color: var(--against); }
+  .JUDGE figcaption { border-color: var(--judge); }
+  figcaption small { display: block; color: var(--muted); }
+  .name { display: block; font: 28px/1.15 var(--serif); }
+  .badge { display: inline-block; visibility: hidden; margin-top: 8px; padding: 3px 8px; background: var(--judge); color: var(--ink); font-style: normal; }
+  .won .badge { visibility: visible; }
+
+  .caption { margin: 40px 0 0; min-height: 8.5em; }
+  .caption .who::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; background: var(--side, var(--muted)); }
+  #caption-text { margin: 10px 0 0; max-width: 32em; font: clamp(22px, 2.6vw, 32px)/1.25 var(--serif); }
+  #status { color: var(--muted); }
+
+  h2 { font-weight: 400; color: var(--muted); margin: 72px 0 0; padding-bottom: 12px; border-bottom: 1px solid var(--ink); }
+  .turn, .verdict { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+  .turn .who { color: var(--side); }
+  .turn p, .verdict p { margin: 0; font: 21px/1.4 var(--serif); }
+  .verdict .who { color: var(--judge); }
+  .FOR { --side: var(--for); }
+  .AGAINST { --side: var(--against); }
+  .JUDGE { --side: var(--judge); }
+
+  #past { list-style: none; margin: 0; padding: 0; }
+  #past button {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; align-items: baseline; width: 100%;
+    padding: 18px 0; background: none; color: var(--ink); text-align: left; text-transform: none; letter-spacing: 0;
+    font: 24px/1.2 var(--serif); border-bottom: 1px solid var(--line);
+  }
+  #past button:hover { background: none; color: var(--for); }
+  #past small { color: var(--muted); overflow-wrap: anywhere; }
+
+  @media (max-width: 700px) {
+    .stage { gap: 12px; margin-top: 40px; }
+    .matchup select, .v { font-size: 26px; }
+    .name { font-size: 18px; }
+    figcaption small { font-size: 10px; letter-spacing: .08em; }
+    .turn, .verdict, #past button { grid-template-columns: 1fr; gap: 6px; }
+    .top span:last-child { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .person, .face img, button { transition: none; }
+  }
 </style>
 </head>
 <body>
-<h1>AI Debate Arena</h1>
-<p>Pick a topic and two characters. The judge decides who argued better.</p>
+<main>
+<header class="top"><span>AI Debate Arena</span><span>Three rounds · one judge · Amazon Nova</span></header>
 
 <form id="form">
-  <label>Topic <input id="topic" placeholder="pineapple belongs on pizza" required></label>
-  <div class="sides">
-    <label>FOR <select id="for"></select></label>
-    <label>AGAINST <select id="against"></select></label>
+  <label class="kicker" for="topic">The motion</label>
+  <textarea id="topic" rows="1" placeholder="Pineapple belongs on pizza" required></textarea>
+  <div class="matchup">
+    <select id="for" aria-label="Arguing for"></select>
+    <span class="v">v.</span>
+    <select id="against" aria-label="Arguing against"></select>
   </div>
-  <button id="start">Start debate</button>
+  <button id="start">Start the debate</button>
 </form>
 
+<section class="stage" id="stage">
+  <figure class="person FOR" id="person-FOR">
+    <div class="face" id="face-FOR"><span></span><img class="closed" alt=""><img class="talk" alt=""></div>
+    <figcaption><small>For</small><b class="name"></b><em class="badge">Winner</em></figcaption>
+  </figure>
+  <figure class="person JUDGE" id="person-JUDGE">
+    <div class="face" id="face-JUDGE"><span>J</span><img class="closed" alt=""><img class="talk" alt=""></div>
+    <figcaption><small>Judge</small><b class="name">The Judge</b></figcaption>
+  </figure>
+  <figure class="person AGAINST" id="person-AGAINST">
+    <div class="face" id="face-AGAINST"><span></span><img class="closed" alt=""><img class="talk" alt=""></div>
+    <figcaption><small>Against</small><b class="name"></b><em class="badge">Winner</em></figcaption>
+  </figure>
+</section>
+
+<div class="caption" id="caption">
+  <div class="who" id="caption-who">Waiting</div>
+  <p id="caption-text">Write a motion, pick two sides and start the debate.</p>
+</div>
 <p id="status"></p>
+
+<h2>Transcript</h2>
 <div id="debate"></div>
 
 <h2>Past debates</h2>
-<ul id="past"></ul>
+<ol id="past"></ol>
+</main>
 
 <script>
 const $ = id => document.getElementById(id);
+
+const FACES = {
+  "The Professor": "professor",
+  "The Gen Z Streamer": "streamer",
+  "The Lawyer": "lawyer",
+  "The Aussie Tradie": "tradie",
+};
+
+function setImage(img, file) {
+  img.hidden = false;
+  img.onerror = () => { img.hidden = true; };
+  img.src = "/static/faces/" + file;
+}
+
+function setPerson(side, name) {
+  const face = $("face-" + side);
+  $("person-" + side).querySelector(".name").textContent = name;
+  face.querySelector("span").textContent = name.replace("The ", "").split(" ").map(w => w[0]).join("");
+  setImage(face.querySelector(".closed"), FACES[name] + ".jpg");
+  setImage(face.querySelector(".talk"), FACES[name] + "-talk.jpg");
+}
+
+let speaking = null;
+let lastPiece = 0;
+let mouthOpen = false;
+
+function setSpeaker(side) {
+  speaking = side;
+  $("stage").classList.toggle("live", side !== null);
+  $("caption").className = "caption " + (side || "");
+  for (const s of ["FOR", "AGAINST", "JUDGE"]) {
+    $("person-" + s).classList.toggle("speaking", s === side);
+  }
+}
+
+// flap the mouth while words are still arriving, close it when they stop
+setInterval(() => {
+  for (const side of ["FOR", "AGAINST", "JUDGE"]) {
+    const face = $("face-" + side);
+    const talk = face.querySelector(".talk");
+    const active = side === speaking && Date.now() - lastPiece < 400 && talk.naturalWidth > 0;
+    if (active) mouthOpen = !mouthOpen;
+    face.classList.toggle("open", active && mouthOpen);
+  }
+}, 140);
+
+function setWinner(winner) {
+  for (const side of ["FOR", "AGAINST"]) {
+    $("person-" + side).classList.toggle("won", side === winner);
+  }
+}
+
+function setCaption(who, text) {
+  $("caption-who").textContent = who;
+  $("caption-text").textContent = text;
+}
 
 async function loadCharacters() {
   const names = await (await fetch("/characters")).json();
@@ -53,23 +215,38 @@ async function loadCharacters() {
     select.innerHTML = names.map(n => `<option>${n}</option>`).join("");
   }
   $("against").selectedIndex = 1;
+  setPerson("FOR", $("for").value);
+  setPerson("AGAINST", $("against").value);
 }
 
-function addBox(className, title, text) {
-  const box = document.createElement("div");
-  box.className = className;
+$("for").addEventListener("change", () => setPerson("FOR", $("for").value));
+$("against").addEventListener("change", () => setPerson("AGAINST", $("against").value));
+$("topic").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    $("form").requestSubmit();
+  }
+});
+
+function addRow(className, title, text) {
+  const row = document.createElement("div");
+  row.className = className;
   const who = document.createElement("div");
   who.className = "who";
   who.textContent = title;
   const body = document.createElement("p");
   body.textContent = text;
-  box.append(who, body);
-  $("debate").append(box);
+  row.append(who, body);
+  $("debate").append(row);
   return body;
 }
 
-function addVerdict(winner, name, forTotal, againstTotal, reasons) {
-  addBox("verdict", `Winner: ${winner} (${name}), ${forTotal} vs ${againstTotal}`, reasons);
+function showVerdict(winner, name, forTotal, againstTotal, reasons) {
+  const title = `${name} wins, ${forTotal} to ${againstTotal}`;
+  addRow("verdict", "Verdict · " + title, reasons);
+  setSpeaker("JUDGE");
+  setCaption("The Judge · " + title, reasons);
+  setWinner(winner);
 }
 
 async function loadPast() {
@@ -77,9 +254,10 @@ async function loadPast() {
   $("past").innerHTML = "";
   for (const d of debates) {
     const button = document.createElement("button");
-    button.textContent = `${d.topic} `;
+    button.textContent = d.topic;
     const info = document.createElement("small");
-    info.textContent = `${d.for_character} vs ${d.against_character} · ${d.winner} won ${d.for_total}-${d.against_total} · ${d.created_at.slice(0, 16).replace("T", " ")}`;
+    const winner = d.winner === "FOR" ? d.for_character : d.against_character;
+    info.textContent = `${d.for_character} v. ${d.against_character} · ${winner} won · ${d.created_at.slice(0, 10)}`;
     button.append(info);
     button.onclick = () => openDebate(d.id);
     const item = document.createElement("li");
@@ -91,12 +269,17 @@ async function loadPast() {
 async function openDebate(id) {
   const d = await (await fetch("/debates/" + id)).json();
   const chars = { FOR: d.for_character, AGAINST: d.against_character };
+  $("topic").value = d.topic;
+  $("for").value = chars.FOR;
+  $("against").value = chars.AGAINST;
+  setPerson("FOR", chars.FOR);
+  setPerson("AGAINST", chars.AGAINST);
   $("debate").innerHTML = "";
-  $("status").textContent = "Replay: " + d.topic;
+  $("status").textContent = "Replay";
   for (const t of d.turns) {
-    addBox("turn " + t.side, `${t.side} · ${chars[t.side]} · ${t.round}`, t.text);
+    addRow("turn " + t.side, `${chars[t.side]} · ${t.round}`, t.text);
   }
-  addVerdict(d.winner, chars[d.winner], d.for_total, d.against_total, d.reasons);
+  showVerdict(d.winner, chars[d.winner], d.for_total, d.against_total, d.reasons);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -104,11 +287,16 @@ let speech;
 
 function show(event) {
   if (event.type === "turn") {
-    speech = addBox("turn " + event.side, `${event.side} · ${event.character} · ${event.round}`, "");
+    setSpeaker(event.side);
+    setCaption(`${event.character} · ${event.round}`, "");
+    speech = addRow("turn " + event.side, `${event.character} · ${event.round}`, "");
   } else if (event.type === "text") {
+    lastPiece = Date.now();
     speech.textContent += event.text;
+    $("caption-text").textContent += event.text;
   } else if (event.type === "verdict") {
-    addVerdict(event.winner, event.characters[event.winner], event.totals.FOR, event.totals.AGAINST, event.reasons);
+    showVerdict(event.winner, event.characters[event.winner], event.totals.FOR, event.totals.AGAINST, event.reasons);
+    lastPiece = Date.now() + 2500;
     $("status").textContent = "";
     loadPast();
   } else if (event.type === "error") {
@@ -120,7 +308,9 @@ $("form").addEventListener("submit", async e => {
   e.preventDefault();
   $("start").disabled = true;
   $("debate").innerHTML = "";
-  $("status").textContent = "Debating...";
+  $("status").textContent = "Debating";
+  setWinner(null);
+  setCaption("", "");
 
   const res = await fetch("/debate", {
     method: "POST",
@@ -153,6 +343,8 @@ $("form").addEventListener("submit", async e => {
   $("start").disabled = false;
 });
 
+setImage(document.querySelector("#face-JUDGE .closed"), "judge.jpg");
+setImage(document.querySelector("#face-JUDGE .talk"), "judge-talk.jpg");
 loadCharacters();
 loadPast();
 </script>

@@ -2,12 +2,14 @@ import json
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from db import get_debate, list_debates, save_debate
 from debate import CHARACTERS, MODEL, debate, judge, save
 
 app = FastAPI()
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
 @app.get("/")
