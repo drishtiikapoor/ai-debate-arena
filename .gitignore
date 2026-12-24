@@ -227,3 +227,6 @@ __marimo__/
 *.pem
 .aws/
 *.db
+
+# Saved speech from Polly
+audio/

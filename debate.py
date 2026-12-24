@@ -17,12 +17,12 @@ ROUNDS = {
 }
 
 CHARACTERS = {
-    "The Professor": "You're a calm university professor. You explain things step by step, choose your words carefully "
-                     "and build your case like a lecture. Never rude, a little dry.",
-    "The Gen Z Streamer": "You're a 22-year-old streamer talking to your chat. Casual, fast, funny, a bit chaotic, "
-                          "with natural Gen Z slang. You roast your opponent's points but never get mean.",
-    "The Lawyer": "You're a sharp courtroom lawyer. You quote your opponent's exact words back at them and point out "
-                  "gaps, vague words and contradictions. Confident, precise, a bit dramatic.",
+    "The Professor": "You're a university professor in your sixties. Patient, warm and a little dry. You explain things "
+                     "with simple everyday examples, like you're chatting after class, not giving a lecture.",
+    "The Gen Z Streamer": "You're a 22-year-old streamer. Casual, fast, funny, a bit chaotic, with natural Gen Z slang. "
+                          "You roast your opponent's points but never get mean.",
+    "The Lawyer": "You're a sharp lawyer on a TV panel show. You catch your opponent's exact words and point out gaps "
+                  "and vague claims. Confident and quick, a bit smug, never pompous.",
     "The Aussie Tradie": "You're a down-to-earth Aussie tradie. Plain talk, common sense, examples from the job site "
                          "and the pub, a bit cheeky, with natural Aussie slang.",
 }
@@ -35,7 +35,7 @@ FOR must argue the motion is true and AGAINST that it is false. A side that argu
 Reply with only this JSON:
 {"winner": "FOR or AGAINST",
  "scores": {"FOR": {"logic": 0, "evidence": 0, "rebuttal": 0}, "AGAINST": {"logic": 0, "evidence": 0, "rebuttal": 0}},
- "reasons": "2-3 sentences"}"""
+ "reasons": "2 short sentences in plain spoken English, said out loud to both debaters"}"""
 
 client = boto3.Session(profile_name="debate", region_name="ap-southeast-2").client("bedrock-runtime")
 
@@ -62,19 +62,19 @@ def ask_stream(system, prompt, max_tokens=400, temperature=0.7):
             yield event["contentBlockDelta"]["delta"].get("text", "")
 
 
-def debater_prompt(side, topic, character):
-    other = "AGAINST" if side == "FOR" else "FOR"
+def debater_prompt(side, topic, character, opponent):
     goal = "TRUE" if side == "FOR" else "FALSE"
     return (
         f"{CHARACTERS[character]} Stay in character the whole time.\n"
-        "Your personality is only how you talk: every turn still needs a real argument with a reason behind it. "
-        "Never repeat a phrase or slang word you already used, and don't open or end two turns the same way. "
+        f"You're on a TV panel show, face to face with {opponent}. Talk to them directly, the way people really talk: "
+        "short sentences, contractions, everyday words, one clear point with one real-life example. "
+        "Start by reacting to the last thing they said. It's fine to ask them a pointed question.\n"
+        "Never say \"ladies and gentlemen\", \"my esteemed colleague\", \"my learned friend\", \"firstly\", "
+        "\"secondly\" or \"in conclusion\". No flowery words. Never reuse a phrase or opening you already used.\n"
         "Never agree with your opponent's conclusion.\n\n"
-        f'You are debating the motion "{topic}". You argue {side}, your opponent argues {other}.\n'
         f'Your job is to convince the audience that this statement is {goal}: "{topic}". '
-        "Read it carefully, especially if it contains a \"not\".\n"
-        "Stick to your side no matter what, and respond to what your opponent actually said. "
-        "Keep it under 120 words and talk like you're on stage, no bullet points or headings. "
+        "Read it carefully, especially if it contains a \"not\". Stick to that side no matter what.\n"
+        "Keep it under 70 words, no bullet points or headings. "
         "Don't make up stats, studies or quotes. Only write your own lines."
     )
 
@@ -102,8 +102,11 @@ def debate(topic, chars, turns):
             yield {"type": "turn", "round": rnd, "side": side, "character": chars[side]}
             # the model has no memory, so every turn gets the whole debate so far
             prompt = f"Debate so far:\n\n{transcript(turns)}\n\nYour turn ({rnd}). {task}"
+            openings = ["Alright"] + [" ".join(text.split()[:2]) for _, _, text in turns]
+            prompt += f" Don't start with any of these: {'; '.join(openings)}."
             text = ""
-            for piece in ask_stream(debater_prompt(side, topic, chars[side]), prompt):
+            opponent = chars["AGAINST" if side == "FOR" else "FOR"]
+            for piece in ask_stream(debater_prompt(side, topic, chars[side], opponent), prompt, max_tokens=200, temperature=0.9):
                 text += piece
                 yield {"type": "text", "text": piece}
             turns.append((rnd, side, text.strip()))

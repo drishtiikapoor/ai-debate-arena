@@ -1,5 +1,8 @@
+import hashlib
 import json
+from pathlib import Path
 
+import boto3
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -7,6 +10,16 @@ from pydantic import BaseModel
 
 from db import get_debate, list_debates, save_debate
 from debate import CHARACTERS, MODEL, debate, judge, save
+
+VOICES = {
+    "The Professor": "Amy",
+    "The Gen Z Streamer": "Nate",
+    "The Lawyer": "Brian",
+    "The Aussie Tradie": "Aria",
+    "The Judge": "Spencer",
+}
+AUDIO = Path("audio")
+polly = boto3.Session(profile_name="debate", region_name="ap-southeast-2").client("polly")
 
 app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -21,6 +34,25 @@ class DebateRequest(BaseModel):
     topic: str
     for_character: str
     against_character: str
+
+
+class SpeakRequest(BaseModel):
+    text: str
+    character: str
+
+
+@app.post("/speak")
+def speak(req: SpeakRequest):
+    voice = VOICES.get(req.character)
+    text = req.text.strip()[:2900]
+    if voice is None or not text:
+        raise HTTPException(400, "need some text and a known character")
+    file = AUDIO / (hashlib.sha1(f"{voice}:{text}".encode()).hexdigest() + ".mp3")
+    if not file.exists():
+        AUDIO.mkdir(exist_ok=True)
+        resp = polly.synthesize_speech(Text=text, VoiceId=voice, Engine="generative", OutputFormat="mp3")
+        file.write_bytes(resp["AudioStream"].read())
+    return FileResponse(file, media_type="audio/mpeg")
 
 
 @app.get("/characters")
@@ -46,6 +78,8 @@ def run_debate(req: DebateRequest):
     chars = {"FOR": req.for_character, "AGAINST": req.against_character}
     if not req.topic.strip():
         raise HTTPException(400, "topic is empty")
+    if req.for_character == req.against_character:
+        raise HTTPException(400, "pick two different characters")
     if any(c not in CHARACTERS for c in chars.values()):
         raise HTTPException(400, f"pick characters from: {', '.join(CHARACTERS)}")
 
