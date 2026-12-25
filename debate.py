@@ -1,4 +1,5 @@
 import json
+import random
 import re
 import sys
 from datetime import datetime
@@ -32,10 +33,18 @@ Don't reward or punish anyone for their speaking style or slang, only for their 
 Score each side from 1 to 10 on logic, evidence and rebuttal.
 If a debater claims their opponent ignored a point that the opponent actually answered, lower that debater's rebuttal score.
 FOR must argue the motion is true and AGAINST that it is false. A side that argues the wrong position gets 1 on everything.
+You'll also see the live points the audience saw after each exchange. Take them into account, but the final call is yours.
 Reply with only this JSON:
 {"winner": "FOR or AGAINST",
  "scores": {"FOR": {"logic": 0, "evidence": 0, "rebuttal": 0}, "AGAINST": {"logic": 0, "evidence": 0, "rebuttal": 0}},
  "reasons": "2 short sentences in plain spoken English, said out loud to both debaters"}"""
+
+SCORE_PROMPT = """You're scoring one exchange in a live debate: one speech from each side, shown below.
+Ignore your own opinion on the topic and the speakers' styles: judge only whose argument was stronger.
+Score each speech from 1 to 10. Use the whole scale and don't give them the same score unless they're truly equal.
+The note names the actual argument that made the difference, in at most 6 words. Don't use vague words like
+"concrete", "evidence", "clearer" or "stronger".
+Reply with only this JSON: {"FOR": 1 to 10, "AGAINST": 1 to 10, "note": "..."}"""
 
 client = boto3.Session(profile_name="debate", region_name="ap-southeast-2").client("bedrock-runtime")
 
@@ -110,10 +119,43 @@ def debate(topic, chars, turns):
                 text += piece
                 yield {"type": "text", "text": piece}
             turns.append((rnd, side, text.strip()))
+            # score > 0 means this speech beat the one before it
+            yield {"type": "score", "side": side, **score_turn(topic, turns)}
 
 
-def judge(topic, turns):
+def score_turn(topic, turns):
+    if len(turns) < 2:
+        return {"score": None, "note": ""}
+    exchange = turns[-2:]
+    # shuffled, the model kept picking whichever came first
+    random.shuffle(exchange)
+    prompt = f'Motion: "{topic}"\n\n' + "\n\n".join(f"{side}: {text}" for _, side, text in exchange)
+    speaker = turns[-1][1]
+    for _ in range(2):
+        reply = ask(SCORE_PROMPT, prompt, max_tokens=80, temperature=0)
+        try:
+            result = json.loads(reply[reply.find("{"):reply.rfind("}") + 1])
+            other = "AGAINST" if speaker == "FOR" else "FOR"
+            note = str(result.get("note", "")).strip().rstrip(".")
+            return {"score": int(result[speaker]) - int(result[other]), "note": note}
+        except (ValueError, KeyError, TypeError):
+            pass
+    return {"score": None, "note": ""}
+
+
+def live_points(points):
+    won = {"FOR": 0, "AGAINST": 0}
+    for p in points:
+        if p.get("score") and p["score"] > 0:
+            won[p["side"]] += p["score"]
+    return won
+
+
+def judge(topic, turns, points=()):
     prompt = f'Motion: "{topic}"\n\n{transcript(turns)}'
+    if points:
+        won = live_points(points)
+        prompt += f"\n\nLive points: FOR {won['FOR']}, AGAINST {won['AGAINST']}."
     for _ in range(3):
         reply = ask(JUDGE_PROMPT, prompt, max_tokens=500, temperature=0)
         try:
@@ -145,16 +187,19 @@ def save(topic, chars, turns, verdict):
 if __name__ == "__main__":
     topic = " ".join(sys.argv[1:]) or input("topic: ")
     chars = pick_characters()
-    turns = []
+    turns, points = [], []
     for event in debate(topic, chars, turns):
         if event["type"] == "turn":
             print(f"\n\n[{event['side']}, {event['character']}, {event['round']}]")
+        elif event["type"] == "score":
+            points.append(event)
+            print(f"\n  score {event['score']}: {event['note']}")
         else:
             print(event["text"], end="", flush=True)
     print()
-    verdict = judge(topic, turns)
+    verdict = judge(topic, turns, points)
     t = verdict["totals"]
     print(f"\nWinner: {verdict['winner']} ({chars[verdict['winner']]}) ({t['FOR']} vs {t['AGAINST']})")
     print(verdict["reasons"])
     print("saved to", save(topic, chars, turns, verdict))
-    print("debate id", save_debate(topic, MODEL, chars, turns, verdict))
+    print("debate id", save_debate(topic, MODEL, chars, turns, verdict, points))

@@ -100,6 +100,14 @@
 
   .mute { position: absolute; top: 14px; right: 14px; padding: 8px 12px; background: rgba(0, 0, 0, .45); color: var(--paper); }
   .mute:hover { background: rgba(0, 0, 0, .7); }
+  .meter { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; margin-top: 22px; font: 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  #meter-for { color: var(--for); }
+  #meter-against { color: var(--against); }
+  .bar { position: relative; height: 10px; background: var(--against); }
+  .bar i { position: absolute; inset: 0 auto 0 0; width: 50%; background: var(--for); transition: width 1.4s cubic-bezier(.3, 1.3, .5, 1); }
+  .bar::after { content: ""; position: absolute; left: 50%; top: -5px; bottom: -5px; width: 1px; background: var(--ink); }
+  .swing { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 3px 8px; background: var(--judge); color: var(--ink); font-style: normal; white-space: nowrap; opacity: 0; transition: opacity .3s; }
+  .swing.show { opacity: 1; }
   .names { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; margin-top: 18px; }
   .role { padding-top: 10px; border-top: 3px solid var(--side); transition: opacity .4s; }
   .role.JUDGE { text-align: center; }
@@ -177,6 +185,11 @@
     <div class="front mic r2"></div>
     <div class="spot" id="spot"></div>
     <button class="mute" id="mute" type="button" aria-pressed="false">Sound on</button>
+  </div>
+  <div class="meter">
+    <span id="meter-for">For 0</span>
+    <div class="bar"><i id="meter-fill"></i><em class="swing" id="swing"></em></div>
+    <span id="meter-against">0 Against</span>
   </div>
   <div class="names">
     <div class="role FOR"><small>For</small><b class="name" id="name-FOR"></b><em class="badge">Winner</em></div>
@@ -274,6 +287,7 @@ function reset() {
   playing = false;
   setSpeaker(null);
   setWinner(null);
+  resetMeter();
   setCaption("", "");
 }
 
@@ -305,7 +319,7 @@ async function playNext() {
     current = null;
     $("caption-text").textContent = line.text;
     if (line.after) line.after();
-    setTimeout(playNext, 700);
+    setTimeout(playNext, 1800);
   };
   current = { line, words: line.text.split(" "), start: Date.now(), length: line.text.split(" ").length * 380 };
   if (!blob) return;
@@ -339,7 +353,7 @@ setInterval(() => {
       const line = current.line;
       current = null;
       if (line.after) line.after();
-      setTimeout(playNext, 700);
+      setTimeout(playNext, 1800);
     }
   }
   mouthOpen = loud && !mouthOpen;
@@ -373,6 +387,44 @@ setInterval(() => {
   void face.offsetWidth;
   face.classList.add(attacked ? "shake" : "nod");
 }, 3000);
+
+let tally, leader, scored;
+
+function resetMeter() {
+  tally = { FOR: 0, AGAINST: 0 };
+  leader = null;
+  scored = 0;
+  drawMeter();
+}
+
+function drawMeter() {
+  const lead = tally.FOR - tally.AGAINST;
+  $("meter-fill").style.width = Math.max(6, Math.min(94, 50 + lead * 5)) + "%";
+  $("meter-for").textContent = "For " + tally.FOR;
+  $("meter-against").textContent = tally.AGAINST + " Against";
+}
+
+function flash(text) {
+  $("swing").textContent = text;
+  $("swing").classList.add("show");
+  clearTimeout(flash.timer);
+  flash.timer = setTimeout(() => $("swing").classList.remove("show"), 2800);
+}
+
+function addScore(side, score, note) {
+  if (score === null || score === undefined) return;
+  const name = side === "FOR" ? "For" : "Against";
+  if (score <= 0) {
+    flash(note ? `${name} no points · ${note}` : `${name} no points`);
+    return;
+  }
+  tally[side] += score;
+  scored++;
+  drawMeter();
+  const ahead = tally.FOR === tally.AGAINST ? leader : tally.FOR > tally.AGAINST ? "FOR" : "AGAINST";
+  flash(leader && ahead !== leader && scored > 1 ? "Comeback!" : note ? `${name} +${score} · ${note}` : `${name} +${score}`);
+  leader = ahead;
+}
 
 function setWinner(winner) {
   for (const side of ["FOR", "AGAINST"]) mark(side, "won", side === winner);
@@ -436,6 +488,9 @@ function showVerdict(winner, name, forTotal, againstTotal, reasons) {
   say("JUDGE", "The Judge", "The Judge · " + title, `${name} wins, ${forTotal} to ${againstTotal}. ${reasons}`, () => {
     row.hidden = false;
     setWinner(winner);
+    tally = { FOR: forTotal, AGAINST: againstTotal };
+    drawMeter();
+    flash(`Final · ${forTotal} to ${againstTotal}`);
     applause();
   });
 }
@@ -472,7 +527,10 @@ async function openDebate(id) {
   for (const t of d.turns) {
     const title = `${chars[t.side]} · ${t.round}`;
     const row = addRow("turn " + t.side, title, t.text, true).parentElement;
-    say(t.side, chars[t.side], title, t.text, () => { row.hidden = false; });
+    say(t.side, chars[t.side], title, t.text, () => {
+      row.hidden = false;
+      addScore(t.side, t.score, t.note);
+    });
   }
   showVerdict(d.winner, chars[d.winner], d.for_total, d.against_total, d.reasons);
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -482,9 +540,13 @@ let speech;
 let turn = null;
 
 function sendTurn() {
-  if (turn) {
+  const t = turn;
+  if (t) {
     const row = speech.parentElement;
-    say(turn.side, turn.character, turn.title, speech.textContent.trim(), () => { row.hidden = false; });
+    say(t.side, t.character, t.title, speech.textContent.trim(), () => {
+      row.hidden = false;
+      if (t.points) addScore(t.side, t.points.score, t.points.note);
+    });
   }
   turn = null;
 }
@@ -497,6 +559,8 @@ function show(event) {
     turn = { side: event.side, character: event.character, title };
   } else if (event.type === "text") {
     speech.textContent += event.text;
+  } else if (event.type === "score") {
+    if (turn) turn.points = event;
   } else if (event.type === "verdict") {
     sendTurn();
     showVerdict(event.winner, event.characters[event.winner], event.totals.FOR, event.totals.AGAINST, event.reasons);
@@ -549,6 +613,7 @@ $("form").addEventListener("submit", async e => {
 });
 
 setFace("JUDGE", "judge");
+resetMeter();
 for (const side of SIDES) setTimeout(() => blink(side), Math.random() * 3000);
 loadCharacters();
 loadPast();

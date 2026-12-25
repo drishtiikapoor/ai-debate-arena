@@ -23,7 +23,9 @@ CREATE TABLE IF NOT EXISTS turns (
     position INTEGER NOT NULL,
     round TEXT NOT NULL,
     side TEXT NOT NULL,
-    text TEXT NOT NULL
+    text TEXT NOT NULL,
+    score INTEGER,
+    note TEXT
 );
 """
 
@@ -32,10 +34,14 @@ def connect():
     con = sqlite3.connect(DB)
     con.row_factory = sqlite3.Row
     con.executescript(TABLES)
+    # older databases don't have these yet
+    if "score" not in [c["name"] for c in con.execute("PRAGMA table_info(turns)")]:
+        con.execute("ALTER TABLE turns ADD COLUMN score INTEGER")
+        con.execute("ALTER TABLE turns ADD COLUMN note TEXT")
     return con
 
 
-def save_debate(topic, model, chars, turns, verdict):
+def save_debate(topic, model, chars, turns, verdict, points=()):
     con = connect()
     with con:
         cur = con.execute(
@@ -45,9 +51,11 @@ def save_debate(topic, model, chars, turns, verdict):
              verdict["winner"], verdict["totals"]["FOR"], verdict["totals"]["AGAINST"],
              verdict["reasons"], json.dumps(verdict["scores"])),
         )
+        points = list(points) + [{}] * (len(turns) - len(points))
         con.executemany(
-            "INSERT INTO turns (debate_id, position, round, side, text) VALUES (?, ?, ?, ?, ?)",
-            [(cur.lastrowid, i, rnd, side, text) for i, (rnd, side, text) in enumerate(turns)],
+            "INSERT INTO turns (debate_id, position, round, side, text, score, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [(cur.lastrowid, i, rnd, side, text, p.get("score"), p.get("note"))
+             for i, ((rnd, side, text), p) in enumerate(zip(turns, points))],
         )
     con.close()
     return cur.lastrowid
@@ -67,7 +75,7 @@ def get_debate(debate_id):
     con = connect()
     debate = con.execute("SELECT * FROM debates WHERE id = ?", (debate_id,)).fetchone()
     turns = con.execute(
-        "SELECT round, side, text FROM turns WHERE debate_id = ? ORDER BY position", (debate_id,)
+        "SELECT round, side, text, score, note FROM turns WHERE debate_id = ? ORDER BY position", (debate_id,)
     ).fetchall()
     con.close()
     if debate is None:
