@@ -1,20 +1,14 @@
 import json
-import os
 import random
 import re
 import sys
 from datetime import datetime
 from pathlib import Path
-
-import boto3
-from dotenv import load_dotenv
-from tavily import TavilyClient
+from urllib.parse import urlparse
 
 from db import save_debate
-
-load_dotenv()
-
-MODEL = "global.amazon.nova-2-lite-v1:0"
+from llm import MODEL, ask, ask_stream
+from research import fact_check, research
 
 ROUNDS = {
     "opening": "Give your opening statement. Lead with your two strongest reasons.",
@@ -39,6 +33,10 @@ Score each side from 1 to 10 on logic, evidence and rebuttal.
 If a debater claims their opponent ignored a point that the opponent actually answered, lower that debater's rebuttal score.
 FOR must argue the motion is true and AGAINST that it is false. A side that argues the wrong position gets 1 on everything.
 You'll also see the live points the audience saw after each exchange. Take them into account, but the final call is yours.
+Each speech comes with a fact-check. For evidence, reward claims backed by supported sources, and trust government,
+university, research and major news sources more than blogs, forums or company marketing. Lower evidence for stretched
+or unsupported citations and for facts given without any source. A speech that argued the wrong side loses heavily
+on logic and rebuttal.
 Reply with only this JSON:
 {"winner": "FOR or AGAINST",
  "scores": {"FOR": {"logic": 0, "evidence": 0, "rebuttal": 0}, "AGAINST": {"logic": 0, "evidence": 0, "rebuttal": 0}},
@@ -50,41 +48,6 @@ Score each speech from 1 to 10. Use the whole scale and don't give them the same
 The note names the actual argument that made the difference, in at most 6 words. Don't use vague words like
 "concrete", "evidence", "clearer" or "stronger".
 Reply with only this JSON: {"FOR": 1 to 10, "AGAINST": 1 to 10, "note": "..."}"""
-
-SEARCH_TOOL = {"tools": [{"toolSpec": {
-    "name": "web_search",
-    "description": "Search the web for facts, numbers or recent news. Returns a few results with links.",
-    "inputSchema": {"json": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
-}}]}
-
-RESEARCH_PROMPT = """You're preparing your next turn in a debate. Use the web_search tool to find one or two real facts
-that back up your side or answer your opponent's last point. Search at most twice, with short queries.
-When you're done, reply with just the word done."""
-
-client = boto3.Session(profile_name="debate", region_name="ap-southeast-2").client("bedrock-runtime")
-
-
-def ask(system, prompt, max_tokens=400, temperature=0.7):
-    resp = client.converse(
-        modelId=MODEL,
-        system=[{"text": system}],
-        messages=[{"role": "user", "content": [{"text": prompt}]}],
-        inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
-    )
-    return resp["output"]["message"]["content"][0]["text"].strip()
-
-
-def ask_stream(system, prompt, max_tokens=400, temperature=0.7):
-    resp = client.converse_stream(
-        modelId=MODEL,
-        system=[{"text": system}],
-        messages=[{"role": "user", "content": [{"text": prompt}]}],
-        inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
-    )
-    for event in resp["stream"]:
-        if "contentBlockDelta" in event:
-            yield event["contentBlockDelta"]["delta"].get("text", "")
-
 
 def debater_prompt(side, topic, character, opponent):
     goal = "TRUE" if side == "FOR" else "FALSE"
@@ -133,59 +96,17 @@ def debate(topic, chars, turns):
             if sources:
                 prompt += "\n\nWhat your research found:\n" + "\n".join(
                     f"[{i}] {s['title']}: {s['content']}" for i, s in enumerate(sources, 1))
-                prompt += "\nWhen you use one of these facts, put its number right after it, like [1]. Only cite what they actually say."
+                prompt += ("\nOnly use sources that help your side and ignore the rest. When you use a fact, put its number "
+                           "right after it, like [1]. Only cite what the source actually says.")
             text = ""
             opponent = chars["AGAINST" if side == "FOR" else "FOR"]
             for piece in ask_stream(debater_prompt(side, topic, chars[side], opponent), prompt, max_tokens=200, temperature=0.9):
                 text += piece
                 yield {"type": "text", "text": piece}
             turns.append((rnd, side, text.strip()))
-            cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text) if 0 < int(n) <= len(sources)})
-            yield {"type": "sources", "side": side,
-                   "sources": [{"n": n, "title": sources[n - 1]["title"], "url": sources[n - 1]["url"]} for n in cited]}
+            yield {"type": "sources", "side": side, **fact_check(topic, side, text, sources)}
             # score > 0 means this speech beat the one before it
             yield {"type": "score", "side": side, **score_turn(topic, turns)}
-
-
-def web_search(query):
-    results = TavilyClient(os.getenv("TAVILY_API_KEY")).search(query, max_results=3)["results"]
-    return [{"title": r["title"], "url": r["url"], "content": r["content"][:500]} for r in results]
-
-
-# the model decides what to search for; we run the search and hand the results back
-def research(topic, side, prompt):
-    if not os.getenv("TAVILY_API_KEY"):
-        return []
-    messages = [{"role": "user", "content": [{"text": f'Motion: "{topic}". You argue {side}.\n\n{prompt}'}]}]
-    sources = []
-    for _ in range(3):
-        resp = client.converse(
-            modelId=MODEL,
-            system=[{"text": RESEARCH_PROMPT}],
-            messages=messages,
-            toolConfig=SEARCH_TOOL,
-            inferenceConfig={"maxTokens": 300, "temperature": 0.3},
-        )
-        message = resp["output"]["message"]
-        messages.append(message)
-        if resp["stopReason"] != "tool_use":
-            break
-        answers = []
-        for block in message["content"]:
-            if "toolUse" not in block:
-                continue
-            query = block["toolUse"]["input"].get("query", "")
-            yield {"type": "search", "side": side, "query": query}
-            try:
-                found = web_search(query)
-            except Exception as e:
-                found = []
-                print("search failed:", e)
-            sources += [f for f in found if f["url"] not in {s["url"] for s in sources}]
-            answers.append({"toolResult": {"toolUseId": block["toolUse"]["toolUseId"],
-                                           "content": [{"json": {"results": found}}]}})
-        messages.append({"role": "user", "content": answers})
-    return sources[:4]
 
 
 def score_turn(topic, turns):
@@ -216,8 +137,20 @@ def live_points(points):
     return won
 
 
-def judge(topic, turns, points=()):
-    prompt = f'Motion: "{topic}"\n\n{transcript(turns)}'
+def checked_transcript(turns, checks):
+    lines = []
+    for (rnd, side, text), check in zip(turns, list(checks) + [{}] * len(turns)):
+        notes = [f"[{s['n']}] {s.get('check', 'unchecked')} ({urlparse(s['url']).netloc})" for s in check.get("sources", [])]
+        if check.get("unsourced"):
+            notes.append("facts without a source: " + "; ".join(check["unsourced"]))
+        if check.get("on_side") is False:
+            notes.append("ARGUED THE WRONG SIDE")
+        lines.append(f"{side} ({rnd}): {text}\nFact-check: {', '.join(notes) or 'no facts cited'}")
+    return "\n\n".join(lines)
+
+
+def judge(topic, turns, points=(), checks=()):
+    prompt = f'Motion: "{topic}"\n\n{checked_transcript(turns, checks)}'
     if points:
         won = live_points(points)
         prompt += f"\n\nLive points: FOR {won['FOR']}, AGAINST {won['AGAINST']}."
@@ -234,7 +167,7 @@ def judge(topic, turns, points=()):
     raise RuntimeError("judge didn't return valid JSON after 3 tries")
 
 
-def save(topic, chars, turns, verdict, found=()):
+def save(topic, chars, turns, verdict, checks=()):
     folder = Path("transcripts")
     folder.mkdir(exist_ok=True)
     slug = re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-")[:50]
@@ -242,10 +175,15 @@ def save(topic, chars, turns, verdict, found=()):
 
     t = verdict["totals"]
     lines = [f"# {topic}", f"model: `{MODEL}`", f"FOR: {chars['FOR']} vs AGAINST: {chars['AGAINST']}", ""]
-    found = list(found) + [[]] * (len(turns) - len(found))
-    for (rnd, side, text), links in zip(turns, found):
+    for (rnd, side, text), check in zip(turns, list(checks) + [{}] * len(turns)):
         lines.append(f"**{side} ({chars[side]}), {rnd}**\n\n{text}\n")
-        lines += [f"{s['n']}. [{s['title']}]({s['url']})" for s in links] + ([""] if links else [])
+        lines += [f"{s['n']}. [{s['title']}]({s['url']}) ({s.get('check', 'unchecked')})" for s in check.get("sources", [])]
+        if check.get("unsourced"):
+            lines.append("Facts without a source: " + "; ".join(check["unsourced"]))
+        if check.get("on_side") is False:
+            lines.append("Argued the wrong side.")
+        if check.get("sources") or check.get("unsourced") or check.get("on_side") is False:
+            lines.append("")
     lines += [f"**Winner: {verdict['winner']}** ({t['FOR']} vs {t['AGAINST']} out of 30)", "",
               verdict["reasons"], "", f"`{json.dumps(verdict['scores'])}`"]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -265,11 +203,11 @@ if __name__ == "__main__":
         elif event["type"] == "search":
             print(f"  (searching: {event['query']})")
         elif event["type"] == "sources":
-            found.append(event["sources"])
+            found.append(event)
         else:
             print(event["text"], end="", flush=True)
     print()
-    verdict = judge(topic, turns, points)
+    verdict = judge(topic, turns, points, found)
     t = verdict["totals"]
     print(f"\nWinner: {verdict['winner']} ({chars[verdict['winner']]}) ({t['FOR']} vs {t['AGAINST']})")
     print(verdict["reasons"])

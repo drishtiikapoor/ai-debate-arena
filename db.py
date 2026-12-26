@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS turns (
     text TEXT NOT NULL,
     score INTEGER,
     note TEXT,
-    sources TEXT
+    sources TEXT,
+    unsourced TEXT,
+    on_side INTEGER
 );
 """
 
@@ -37,13 +39,13 @@ def connect():
     con.executescript(TABLES)
     # older databases don't have these yet
     columns = [c["name"] for c in con.execute("PRAGMA table_info(turns)")]
-    for name, kind in [("score", "INTEGER"), ("note", "TEXT"), ("sources", "TEXT")]:
+    for name, kind in [("score", "INTEGER"), ("note", "TEXT"), ("sources", "TEXT"), ("unsourced", "TEXT"), ("on_side", "INTEGER")]:
         if name not in columns:
             con.execute(f"ALTER TABLE turns ADD COLUMN {name} {kind}")
     return con
 
 
-def save_debate(topic, model, chars, turns, verdict, points=(), found=()):
+def save_debate(topic, model, chars, turns, verdict, points=(), checks=()):
     con = connect()
     with con:
         cur = con.execute(
@@ -54,12 +56,13 @@ def save_debate(topic, model, chars, turns, verdict, points=(), found=()):
              verdict["reasons"], json.dumps(verdict["scores"])),
         )
         points = list(points) + [{}] * (len(turns) - len(points))
-        found = list(found) + [[]] * (len(turns) - len(found))
+        checks = list(checks) + [{}] * (len(turns) - len(checks))
         con.executemany(
-            "INSERT INTO turns (debate_id, position, round, side, text, score, note, sources) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            [(cur.lastrowid, i, rnd, side, text, p.get("score"), p.get("note"), json.dumps(links))
-             for i, ((rnd, side, text), p, links) in enumerate(zip(turns, points, found))],
+            "INSERT INTO turns (debate_id, position, round, side, text, score, note, sources, unsourced, on_side) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(cur.lastrowid, i, rnd, side, text, p.get("score"), p.get("note"), json.dumps(c.get("sources", [])),
+              json.dumps(c.get("unsourced", [])), int(c.get("on_side", True)))
+             for i, ((rnd, side, text), p, c) in enumerate(zip(turns, points, checks))],
         )
     con.close()
     return cur.lastrowid
@@ -79,12 +82,14 @@ def get_debate(debate_id):
     con = connect()
     debate = con.execute("SELECT * FROM debates WHERE id = ?", (debate_id,)).fetchone()
     turns = con.execute(
-        "SELECT round, side, text, score, note, sources FROM turns WHERE debate_id = ? ORDER BY position", (debate_id,)
+        "SELECT round, side, text, score, note, sources, unsourced, on_side FROM turns WHERE debate_id = ? ORDER BY position",
+        (debate_id,)
     ).fetchall()
     con.close()
     if debate is None:
         return None
     result = dict(debate)
     result["scores"] = json.loads(result["scores"])
-    result["turns"] = [dict(t, sources=json.loads(t["sources"] or "[]")) for t in turns]
+    result["turns"] = [dict(t, sources=json.loads(t["sources"] or "[]"), unsourced=json.loads(t["unsourced"] or "[]"),
+                            on_side=t["on_side"] != 0) for t in turns]
     return result

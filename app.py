@@ -89,10 +89,10 @@ def run_debate(req: DebateRequest):
             if event["type"] == "score":
                 points.append(event)
             elif event["type"] == "sources":
-                found.append(event["sources"])
+                found.append(event)
             yield json.dumps(event) + "\n"
         try:
-            verdict = judge(req.topic, turns, points)
+            verdict = judge(req.topic, turns, points, found)
         except RuntimeError as e:
             yield json.dumps({"type": "error", "message": str(e)}) + "\n"
             return
