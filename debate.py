@@ -1,4 +1,5 @@
 import json
+import os
 import random
 import re
 import sys
@@ -6,8 +7,12 @@ from datetime import datetime
 from pathlib import Path
 
 import boto3
+from dotenv import load_dotenv
+from tavily import TavilyClient
 
 from db import save_debate
+
+load_dotenv()
 
 MODEL = "global.amazon.nova-2-lite-v1:0"
 
@@ -45,6 +50,16 @@ Score each speech from 1 to 10. Use the whole scale and don't give them the same
 The note names the actual argument that made the difference, in at most 6 words. Don't use vague words like
 "concrete", "evidence", "clearer" or "stronger".
 Reply with only this JSON: {"FOR": 1 to 10, "AGAINST": 1 to 10, "note": "..."}"""
+
+SEARCH_TOOL = {"tools": [{"toolSpec": {
+    "name": "web_search",
+    "description": "Search the web for facts, numbers or recent news. Returns a few results with links.",
+    "inputSchema": {"json": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+}}]}
+
+RESEARCH_PROMPT = """You're preparing your next turn in a debate. Use the web_search tool to find one or two real facts
+that back up your side or answer your opponent's last point. Search at most twice, with short queries.
+When you're done, reply with just the word done."""
 
 client = boto3.Session(profile_name="debate", region_name="ap-southeast-2").client("bedrock-runtime")
 
@@ -84,7 +99,8 @@ def debater_prompt(side, topic, character, opponent):
         f'Your job is to convince the audience that this statement is {goal}: "{topic}". '
         "Read it carefully, especially if it contains a \"not\". Stick to that side no matter what.\n"
         "Keep it under 70 words, no bullet points or headings. "
-        "Don't make up stats, studies or quotes. Only write your own lines."
+        "Don't make up stats, studies or quotes: numbers and facts only come from your research, "
+        "anything else is just your opinion. Only write your own lines."
     )
 
 
@@ -113,14 +129,63 @@ def debate(topic, chars, turns):
             prompt = f"Debate so far:\n\n{transcript(turns)}\n\nYour turn ({rnd}). {task}"
             openings = ["Alright"] + [" ".join(text.split()[:2]) for _, _, text in turns]
             prompt += f" Don't start with any of these: {'; '.join(openings)}."
+            sources = yield from research(topic, side, prompt)
+            if sources:
+                prompt += "\n\nWhat your research found:\n" + "\n".join(
+                    f"[{i}] {s['title']}: {s['content']}" for i, s in enumerate(sources, 1))
+                prompt += "\nWhen you use one of these facts, put its number right after it, like [1]. Only cite what they actually say."
             text = ""
             opponent = chars["AGAINST" if side == "FOR" else "FOR"]
             for piece in ask_stream(debater_prompt(side, topic, chars[side], opponent), prompt, max_tokens=200, temperature=0.9):
                 text += piece
                 yield {"type": "text", "text": piece}
             turns.append((rnd, side, text.strip()))
+            cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text) if 0 < int(n) <= len(sources)})
+            yield {"type": "sources", "side": side,
+                   "sources": [{"n": n, "title": sources[n - 1]["title"], "url": sources[n - 1]["url"]} for n in cited]}
             # score > 0 means this speech beat the one before it
             yield {"type": "score", "side": side, **score_turn(topic, turns)}
+
+
+def web_search(query):
+    results = TavilyClient(os.getenv("TAVILY_API_KEY")).search(query, max_results=3)["results"]
+    return [{"title": r["title"], "url": r["url"], "content": r["content"][:500]} for r in results]
+
+
+# the model decides what to search for; we run the search and hand the results back
+def research(topic, side, prompt):
+    if not os.getenv("TAVILY_API_KEY"):
+        return []
+    messages = [{"role": "user", "content": [{"text": f'Motion: "{topic}". You argue {side}.\n\n{prompt}'}]}]
+    sources = []
+    for _ in range(3):
+        resp = client.converse(
+            modelId=MODEL,
+            system=[{"text": RESEARCH_PROMPT}],
+            messages=messages,
+            toolConfig=SEARCH_TOOL,
+            inferenceConfig={"maxTokens": 300, "temperature": 0.3},
+        )
+        message = resp["output"]["message"]
+        messages.append(message)
+        if resp["stopReason"] != "tool_use":
+            break
+        answers = []
+        for block in message["content"]:
+            if "toolUse" not in block:
+                continue
+            query = block["toolUse"]["input"].get("query", "")
+            yield {"type": "search", "side": side, "query": query}
+            try:
+                found = web_search(query)
+            except Exception as e:
+                found = []
+                print("search failed:", e)
+            sources += [f for f in found if f["url"] not in {s["url"] for s in sources}]
+            answers.append({"toolResult": {"toolUseId": block["toolUse"]["toolUseId"],
+                                           "content": [{"json": {"results": found}}]}})
+        messages.append({"role": "user", "content": answers})
+    return sources[:4]
 
 
 def score_turn(topic, turns):
@@ -169,7 +234,7 @@ def judge(topic, turns, points=()):
     raise RuntimeError("judge didn't return valid JSON after 3 tries")
 
 
-def save(topic, chars, turns, verdict):
+def save(topic, chars, turns, verdict, found=()):
     folder = Path("transcripts")
     folder.mkdir(exist_ok=True)
     slug = re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-")[:50]
@@ -177,7 +242,10 @@ def save(topic, chars, turns, verdict):
 
     t = verdict["totals"]
     lines = [f"# {topic}", f"model: `{MODEL}`", f"FOR: {chars['FOR']} vs AGAINST: {chars['AGAINST']}", ""]
-    lines += [f"**{side} ({chars[side]}), {rnd}**\n\n{text}\n" for rnd, side, text in turns]
+    found = list(found) + [[]] * (len(turns) - len(found))
+    for (rnd, side, text), links in zip(turns, found):
+        lines.append(f"**{side} ({chars[side]}), {rnd}**\n\n{text}\n")
+        lines += [f"{s['n']}. [{s['title']}]({s['url']})" for s in links] + ([""] if links else [])
     lines += [f"**Winner: {verdict['winner']}** ({t['FOR']} vs {t['AGAINST']} out of 30)", "",
               verdict["reasons"], "", f"`{json.dumps(verdict['scores'])}`"]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -187,13 +255,17 @@ def save(topic, chars, turns, verdict):
 if __name__ == "__main__":
     topic = " ".join(sys.argv[1:]) or input("topic: ")
     chars = pick_characters()
-    turns, points = [], []
+    turns, points, found = [], [], []
     for event in debate(topic, chars, turns):
         if event["type"] == "turn":
             print(f"\n\n[{event['side']}, {event['character']}, {event['round']}]")
         elif event["type"] == "score":
             points.append(event)
             print(f"\n  score {event['score']}: {event['note']}")
+        elif event["type"] == "search":
+            print(f"  (searching: {event['query']})")
+        elif event["type"] == "sources":
+            found.append(event["sources"])
         else:
             print(event["text"], end="", flush=True)
     print()
@@ -201,5 +273,5 @@ if __name__ == "__main__":
     t = verdict["totals"]
     print(f"\nWinner: {verdict['winner']} ({chars[verdict['winner']]}) ({t['FOR']} vs {t['AGAINST']})")
     print(verdict["reasons"])
-    print("saved to", save(topic, chars, turns, verdict))
-    print("debate id", save_debate(topic, MODEL, chars, turns, verdict, points))
+    print("saved to", save(topic, chars, turns, verdict, found))
+    print("debate id", save_debate(topic, MODEL, chars, turns, verdict, points, found))

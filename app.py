@@ -84,18 +84,20 @@ def run_debate(req: DebateRequest):
         raise HTTPException(400, f"pick characters from: {', '.join(CHARACTERS)}")
 
     def events():
-        turns, points = [], []
+        turns, points, found = [], [], []
         for event in debate(req.topic, chars, turns):
             if event["type"] == "score":
                 points.append(event)
+            elif event["type"] == "sources":
+                found.append(event["sources"])
             yield json.dumps(event) + "\n"
         try:
             verdict = judge(req.topic, turns, points)
         except RuntimeError as e:
             yield json.dumps({"type": "error", "message": str(e)}) + "\n"
             return
-        save(req.topic, chars, turns, verdict)
-        debate_id = save_debate(req.topic, MODEL, chars, turns, verdict, points)
+        save(req.topic, chars, turns, verdict, found)
+        debate_id = save_debate(req.topic, MODEL, chars, turns, verdict, points, found)
         yield json.dumps({"type": "verdict", "id": debate_id, "characters": chars, **verdict}) + "\n"
 
     return StreamingResponse(events(), media_type="application/x-ndjson")

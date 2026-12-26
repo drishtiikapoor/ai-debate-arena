@@ -120,6 +120,10 @@
 
   .caption { margin: 40px 0 0; min-height: 8.5em; }
   .caption .who::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; background: var(--side, var(--muted)); }
+  #caption-sources { margin-top: 6px; color: var(--muted); font: 12px var(--mono); letter-spacing: .06em; }
+  .sources { grid-column: 2; margin: -6px 0 0; padding-left: 20px; font-size: 14px; color: var(--muted); }
+  .sources a { color: inherit; text-underline-offset: 3px; }
+  .sources a:hover { color: var(--ink); }
   #caption-text { margin: 10px 0 0; max-width: 32em; font: clamp(22px, 2.6vw, 32px)/1.25 var(--serif); }
   #status { color: var(--muted); }
 
@@ -200,6 +204,7 @@
 
 <div class="caption" id="caption">
   <div class="who" id="caption-who">Waiting</div>
+  <div id="caption-sources"></div>
   <p id="caption-text">Write a motion, pick two sides and start the debate.</p>
 </div>
 <p id="status"></p>
@@ -292,13 +297,14 @@ function reset() {
 }
 
 // fetch now so it's ready by its turn
-function say(side, character, title, text, after) {
+function say(side, character, title, text, after, sources = []) {
+  text = text.replace(/\s*\[\d+\]/g, "");
   const audio = fetch("/speak", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, character }),
   }).then(r => (r.ok ? r.blob() : null)).catch(() => null);
-  queue.push({ side, character, title, text, after, audio, run });
+  queue.push({ side, character, title, text, after, audio, run, sources });
   if (!playing) playNext();
 }
 
@@ -311,6 +317,9 @@ async function playNext() {
   playing = true;
   setSpeaker(line.side);
   setCaption(line.title, "");
+  $("caption-sources").textContent = line.sources.length
+    ? "Sources: " + line.sources.map(s => new URL(s.url).hostname.replace("www.", "")).join(" · ")
+    : "";
   const blob = await line.audio;
   if (line.run !== run) return;
 
@@ -437,6 +446,24 @@ function applause() {
   clap.play().catch(() => {});
 }
 
+function addSources(row, sources) {
+  if (!sources || !sources.length) return;
+  const list = document.createElement("ol");
+  list.className = "sources";
+  for (const s of sources) {
+    const link = document.createElement("a");
+    link.href = s.url;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = s.title;
+    const item = document.createElement("li");
+    if (s.n) item.value = s.n;
+    item.append(link);
+    list.append(item);
+  }
+  row.append(list);
+}
+
 function setCaption(who, text) {
   $("caption-who").textContent = who;
   $("caption-text").textContent = text;
@@ -527,10 +554,11 @@ async function openDebate(id) {
   for (const t of d.turns) {
     const title = `${chars[t.side]} · ${t.round}`;
     const row = addRow("turn " + t.side, title, t.text, true).parentElement;
+    addSources(row, t.sources);
     say(t.side, chars[t.side], title, t.text, () => {
       row.hidden = false;
       addScore(t.side, t.score, t.note);
-    });
+    }, t.sources || []);
   }
   showVerdict(d.winner, chars[d.winner], d.for_total, d.against_total, d.reasons);
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -546,7 +574,7 @@ function sendTurn() {
     say(t.side, t.character, t.title, speech.textContent.trim(), () => {
       row.hidden = false;
       if (t.points) addScore(t.side, t.points.score, t.points.note);
-    });
+    }, t.sources || []);
   }
   turn = null;
 }
@@ -558,9 +586,15 @@ function show(event) {
     speech = addRow("turn " + event.side, title, "", true);
     turn = { side: event.side, character: event.character, title };
   } else if (event.type === "text") {
+    if (!speech.textContent) $("status").textContent = "Debating";
     speech.textContent += event.text;
   } else if (event.type === "score") {
     if (turn) turn.points = event;
+  } else if (event.type === "search") {
+    $("status").textContent = `${turn.character} is looking up "${event.query}"`;
+  } else if (event.type === "sources") {
+    turn.sources = event.sources;
+    addSources(speech.parentElement, event.sources);
   } else if (event.type === "verdict") {
     sendTurn();
     showVerdict(event.winner, event.characters[event.winner], event.totals.FOR, event.totals.AGAINST, event.reasons);
