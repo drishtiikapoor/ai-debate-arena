@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from db import get_debate, list_debates, save_debate
 from debate import CHARACTERS, MODEL, debate, judge, save
 from llm import model_name
+from safety import check_topic
 from tournament import leaderboard
 
 VOICES = {
@@ -85,10 +86,15 @@ def run_debate(req: DebateRequest):
     chars = {"FOR": req.for_character, "AGAINST": req.against_character}
     if not req.topic.strip():
         raise HTTPException(400, "topic is empty")
+    if len(req.topic) > 200:
+        raise HTTPException(400, "keep the topic under 200 characters")
     if req.for_character == req.against_character:
         raise HTTPException(400, "pick two different characters")
     if any(c not in CHARACTERS for c in chars.values()):
         raise HTTPException(400, f"pick characters from: {', '.join(CHARACTERS)}")
+    allowed, reason = check_topic(req.topic)
+    if not allowed:
+        raise HTTPException(400, reason or "That topic isn't allowed here, try another one.")
 
     def events():
         turns, points, found = [], [], []

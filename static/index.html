@@ -697,7 +697,8 @@ $("form").addEventListener("submit", async e => {
   });
 
   if (!res.ok) {
-    $("status").textContent = "Something went wrong: " + (await res.text());
+    const body = await res.json().catch(() => ({}));
+    $("status").textContent = typeof body.detail === "string" ? body.detail : "Something went wrong, try again.";
     $("start").disabled = false;
     return;
   }

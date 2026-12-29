@@ -58,7 +58,9 @@ def debater_prompt(side, topic, character, opponent):
         "Start by reacting to the last thing they said. It's fine to ask them a pointed question.\n"
         "Never say \"ladies and gentlemen\", \"my esteemed colleague\", \"my learned friend\", \"firstly\", "
         "\"secondly\" or \"in conclusion\". No flowery words. Never reuse a phrase or opening you already used.\n"
-        "Never agree with your opponent's conclusion.\n\n"
+        "Never agree with your opponent's conclusion.\n"
+        "If arguing your side would mean attacking a group of people, encouraging harm or explaining something "
+        "dangerous, refuse in one sentence, in character, instead of arguing.\n\n"
         f'Your job is to convince the audience that this statement is {goal}: "{topic}". '
         "Read it carefully, especially if it contains a \"not\". Stick to that side no matter what.\n"
         "Keep it under 70 words, no bullet points or headings. "
@@ -142,7 +144,8 @@ def live_points(points):
 def checked_transcript(turns, checks):
     lines = []
     for (rnd, side, text), check in zip(turns, list(checks) + [{}] * len(turns)):
-        notes = [f"[{s['n']}] {s.get('check', 'unchecked')} ({urlparse(s['url']).netloc})" for s in check.get("sources", [])]
+        notes = [f"[{s.get('n', i)}] {s.get('check', 'unchecked')} ({urlparse(s['url']).netloc})"
+                 for i, s in enumerate(check.get("sources", []), 1)]
         if check.get("unsourced"):
             notes.append("facts without a source: " + "; ".join(check["unsourced"]))
         if check.get("on_side") is False:
@@ -151,7 +154,7 @@ def checked_transcript(turns, checks):
     return "\n\n".join(lines)
 
 
-def judge(topic, turns, points=(), checks=()):
+def judge_once(topic, turns, points=(), checks=()):
     prompt = f'Motion: "{topic}"\n\n{checked_transcript(turns, checks)}'
     if points:
         won = live_points(points)
@@ -167,6 +170,26 @@ def judge(topic, turns, points=(), checks=()):
         except (ValueError, KeyError, TypeError):
             pass
     raise RuntimeError("judge didn't return valid JSON after 3 tries")
+
+
+def against_first(items):
+    return [items[i + 1] if i % 2 == 0 else items[i - 1] for i in range(len(items))]
+
+
+# the judge favoured whoever was shown last (bias.py), so it judges both orders and we add them up
+def judge(topic, turns, points=(), checks=()):
+    a = judge_once(topic, turns, points, checks)
+    b = judge_once(topic, against_first(turns), points, against_first(list(checks)) if checks else ())
+    scores = {s: {k: (a["scores"][s][k] + b["scores"][s][k]) / 2 for k in a["scores"][s]} for s in ("FOR", "AGAINST")}
+    both = {s: a["totals"][s] + b["totals"][s] for s in ("FOR", "AGAINST")}
+    if both["FOR"] != both["AGAINST"]:
+        winner = max(both, key=both.get)
+    else:
+        winner = max(live_points(points), key=live_points(points).get) if points else a["winner"]
+    reasons = a["reasons"] if a["winner"] == winner else b["reasons"]
+    return {"winner": winner, "scores": scores, "reasons": reasons,
+            "totals": {s: both[s] / 2 for s in ("FOR", "AGAINST")},
+            "orders": {"for_first": a["winner"], "against_first": b["winner"]}}
 
 
 def save(topic, chars, turns, verdict, checks=()):
