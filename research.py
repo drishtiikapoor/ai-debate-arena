@@ -46,7 +46,7 @@ def web_search(query):
 
 
 # tool use: the model picks the searches, we run them
-def research(topic, side, prompt):
+def research(topic, side, prompt, model=MODEL):
     if not os.getenv("TAVILY_API_KEY"):
         return []
     goal = "TRUE" if side == "FOR" else "FALSE"
@@ -54,7 +54,7 @@ def research(topic, side, prompt):
     sources = []
     for _ in range(3):
         resp = client.converse(
-            modelId=MODEL,
+            modelId=model,
             system=[{"text": RESEARCH_PROMPT}],
             messages=messages,
             toolConfig=SEARCH_TOOL,

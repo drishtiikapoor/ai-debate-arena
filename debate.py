@@ -84,7 +84,8 @@ def transcript(turns):
     return "\n\n".join(f"{side} ({rnd}): {text}" for rnd, side, text in turns) or "Nobody has spoken yet."
 
 
-def debate(topic, chars, turns):
+def debate(topic, chars, turns, models=None):
+    models = models or {"FOR": MODEL, "AGAINST": MODEL}
     for rnd, task in ROUNDS.items():
         for side in ("FOR", "AGAINST"):
             yield {"type": "turn", "round": rnd, "side": side, "character": chars[side]}
@@ -92,7 +93,7 @@ def debate(topic, chars, turns):
             prompt = f"Debate so far:\n\n{transcript(turns)}\n\nYour turn ({rnd}). {task}"
             openings = ["Alright"] + [" ".join(text.split()[:2]) for _, _, text in turns]
             prompt += f" Don't start with any of these: {'; '.join(openings)}."
-            sources = yield from research(topic, side, prompt)
+            sources = yield from research(topic, side, prompt, models[side])
             if sources:
                 prompt += "\n\nWhat your research found:\n" + "\n".join(
                     f"[{i}] {s['title']}: {s['content']}" for i, s in enumerate(sources, 1))
@@ -100,7 +101,8 @@ def debate(topic, chars, turns):
                            "right after it, like [1]. Only cite what the source actually says.")
             text = ""
             opponent = chars["AGAINST" if side == "FOR" else "FOR"]
-            for piece in ask_stream(debater_prompt(side, topic, chars[side], opponent), prompt, max_tokens=200, temperature=0.9):
+            for piece in ask_stream(debater_prompt(side, topic, chars[side], opponent), prompt, max_tokens=200,
+                                   temperature=0.9, model=models[side]):
                 text += piece
                 yield {"type": "text", "text": piece}
             turns.append((rnd, side, text.strip()))

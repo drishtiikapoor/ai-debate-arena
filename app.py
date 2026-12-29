@@ -10,6 +10,8 @@ from pydantic import BaseModel
 
 from db import get_debate, list_debates, save_debate
 from debate import CHARACTERS, MODEL, debate, judge, save
+from llm import model_name
+from tournament import leaderboard
 
 VOICES = {
     "The Professor": "Amy",
@@ -62,7 +64,12 @@ def characters():
 
 @app.get("/debates")
 def past_debates():
-    return list_debates()
+    return [dict(d, for_model=model_name(d["for_model"]), against_model=model_name(d["against_model"])) for d in list_debates()]
+
+
+@app.get("/leaderboard")
+def ratings():
+    return leaderboard()
 
 
 @app.get("/debates/{debate_id}")

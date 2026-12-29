@@ -143,6 +143,18 @@
   .AGAINST { --side: var(--against); }
   .JUDGE { --side: var(--judge); }
 
+  .boards { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+  .boards h3 { margin: 20px 0 0; font: 400 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .boards ol { list-style: none; margin: 0; padding: 0; counter-reset: rank; }
+  .boards li {
+    display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: baseline;
+    padding: 14px 0; border-bottom: 1px solid var(--line); counter-increment: rank;
+  }
+  .boards li::before { content: counter(rank); font: 12px var(--mono); color: var(--muted); }
+  .boards b { font: 400 24px/1.2 var(--serif); }
+  .boards span { font: 14px var(--mono); font-variant-numeric: tabular-nums; }
+  .boards small { display: block; font: 12px var(--mono); color: var(--muted); text-align: right; }
+  .boards .empty { color: var(--muted); padding: 14px 0; }
   #past { list-style: none; margin: 0; padding: 0; }
   #past button {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; align-items: baseline; width: 100%;
@@ -159,6 +171,7 @@
     .names { gap: 10px; }
     .role small { font-size: 10px; letter-spacing: .08em; }
     .turn, .verdict, #past button { grid-template-columns: 1fr; gap: 6px; }
+    .boards { grid-template-columns: 1fr; gap: 8px; }
     .top span:last-child { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -218,6 +231,12 @@
 
 <h2>Transcript</h2>
 <div id="debate"></div>
+
+<h2>Leaderboard</h2>
+<div class="boards">
+  <div><h3>Characters</h3><ol id="board-characters"></ol></div>
+  <div><h3>Models</h3><ol id="board-models"></ol></div>
+</div>
 
 <h2>Past debates</h2>
 <ol id="past"></ol>
@@ -551,7 +570,29 @@ function showVerdict(winner, name, forTotal, againstTotal, reasons) {
   });
 }
 
+async function loadBoard() {
+  const board = await (await fetch("/leaderboard")).json();
+  for (const kind of ["characters", "models"]) {
+    const list = $("board-" + kind);
+    list.innerHTML = "";
+    if (!board[kind].length) list.innerHTML = `<p class="empty">No ${kind.slice(0, -1)} round yet.</p>`;
+    for (const row of board[kind]) {
+      const item = document.createElement("li");
+      const name = document.createElement("b");
+      name.textContent = row.name;
+      const score = document.createElement("span");
+      score.textContent = row.rating;
+      const record = document.createElement("small");
+      record.textContent = `${row.wins}W ${row.losses}L`;
+      score.append(record);
+      item.append(name, score);
+      list.append(item);
+    }
+  }
+}
+
 async function loadPast() {
+  loadBoard();
   const debates = await (await fetch("/debates")).json();
   $("past").innerHTML = "";
   for (const d of debates) {
@@ -559,7 +600,8 @@ async function loadPast() {
     button.textContent = d.topic;
     const info = document.createElement("small");
     const winner = d.winner === "FOR" ? d.for_character : d.against_character;
-    info.textContent = `${d.for_character} v. ${d.against_character} · ${winner} won · ${d.created_at.slice(0, 10)}`;
+    const models = d.for_model === d.against_model ? "" : ` (${d.for_model} v. ${d.against_model})`;
+    info.textContent = `${d.for_character} v. ${d.against_character}${models} · ${winner} won · ${d.created_at.slice(0, 10)}`;
     button.append(info);
     button.onclick = () => openDebate(d.id);
     const item = document.createElement("li");

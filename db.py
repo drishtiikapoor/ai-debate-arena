@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS debates (
     model TEXT NOT NULL,
     for_character TEXT NOT NULL,
     against_character TEXT NOT NULL,
+    for_model TEXT,
+    against_model TEXT,
     winner TEXT NOT NULL,
     for_total INTEGER NOT NULL,
     against_total INTEGER NOT NULL,
@@ -42,16 +44,24 @@ def connect():
     for name, kind in [("score", "INTEGER"), ("note", "TEXT"), ("sources", "TEXT"), ("unsourced", "TEXT"), ("on_side", "INTEGER")]:
         if name not in columns:
             con.execute(f"ALTER TABLE turns ADD COLUMN {name} {kind}")
+    columns = [c["name"] for c in con.execute("PRAGMA table_info(debates)")]
+    for name in ("for_model", "against_model"):
+        if name not in columns:
+            con.execute(f"ALTER TABLE debates ADD COLUMN {name} TEXT")
+            con.execute(f"UPDATE debates SET {name} = model")
+    con.commit()
     return con
 
 
-def save_debate(topic, model, chars, turns, verdict, points=(), checks=()):
+def save_debate(topic, model, chars, turns, verdict, points=(), checks=(), models=None):
+    models = models or {"FOR": model, "AGAINST": model}
     con = connect()
     with con:
         cur = con.execute(
-            "INSERT INTO debates (created_at, topic, model, for_character, against_character, "
-            "winner, for_total, against_total, reasons, scores) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO debates (created_at, topic, model, for_character, against_character, for_model, against_model, "
+            "winner, for_total, against_total, reasons, scores) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (datetime.now().isoformat(timespec="seconds"), topic, model, chars["FOR"], chars["AGAINST"],
+             models["FOR"], models["AGAINST"],
              verdict["winner"], verdict["totals"]["FOR"], verdict["totals"]["AGAINST"],
              verdict["reasons"], json.dumps(verdict["scores"])),
         )
@@ -71,8 +81,8 @@ def save_debate(topic, model, chars, turns, verdict, points=(), checks=()):
 def list_debates():
     con = connect()
     rows = con.execute(
-        "SELECT id, created_at, topic, for_character, against_character, winner, for_total, against_total "
-        "FROM debates ORDER BY id DESC"
+        "SELECT id, created_at, topic, for_character, against_character, for_model, against_model, "
+        "winner, for_total, against_total FROM debates ORDER BY id DESC"
     ).fetchall()
     con.close()
     return [dict(r) for r in rows]
