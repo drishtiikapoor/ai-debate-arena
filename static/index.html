@@ -6,57 +6,63 @@
 <title>AI Debate Arena</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
 <style>
   :root {
-    --paper: #f3efe7;
-    --ink: #151412;
-    --muted: #7a7266;
-    --line: #d8d0c2;
-    --for: #c8402e;
-    --against: #2448c4;
-    --judge: #b8901c;
-    --serif: "Instrument Serif", Georgia, serif;
+    --bg: #f4f1ea;
+    --panel: #ffffff;
+    --line: #ddd6c8;
+    --text: #16171b;
+    --muted: #7a7466;
+    --for: #e8493b;
+    --against: #4170ff;
+    --judge: #e3b448;
     --sans: "Geist", system-ui, sans-serif;
+    --tv: "Barlow Condensed", "Arial Narrow", sans-serif;
     --mono: "Geist Mono", ui-monospace, monospace;
   }
   * { box-sizing: border-box; min-width: 0; }
   [hidden] { display: none !important; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 var(--sans); }
-  main { max-width: 1080px; margin: 0 auto; padding: 0 24px 80px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--sans); }
+  main { max-width: 1400px; margin: 0 auto; padding: 0 24px 80px; }
+  button { border: 0; border-radius: 4px; background: var(--text); color: var(--bg); padding: 14px 24px; cursor: pointer; font: 700 16px var(--tv); letter-spacing: .12em; text-transform: uppercase; transition: background .2s, transform .1s; }
+  button:hover { background: var(--for); color: #fff; }
+  button:active { transform: translateY(1px); }
+  button:disabled { background: var(--line); color: var(--muted); cursor: wait; }
 
-  .top, .kicker, h2, .who, .role small, .badge, #status, button, #past small {
-    font-family: var(--mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
-  }
-  .top { display: flex; justify-content: space-between; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--ink); }
-  .top span:last-child { color: var(--muted); }
+  .top { display: flex; justify-content: space-between; align-items: center; padding: 18px 0; border-bottom: 1px solid var(--line); }
+  .brand { font: 700 22px var(--tv); letter-spacing: .1em; text-transform: uppercase; }
+  .onair { display: flex; align-items: center; gap: 8px; font: 600 14px var(--tv); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+  .onair::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+  .live .onair { color: var(--text); }
+  .live .onair::before { background: var(--for); animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
 
-  form { padding: 48px 0 8px; }
-  .kicker { display: block; color: var(--muted); margin-bottom: 12px; }
+  form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 18px 32px; padding: 36px 0 28px; }
+  .kicker { grid-column: 1 / -1; margin-bottom: -10px; font: 600 13px var(--tv); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
   #topic {
-    display: block; width: 100%; border: 0; padding: 0; background: none; resize: none; color: var(--ink);
-    font: clamp(40px, 7vw, 84px)/1.05 var(--serif); letter-spacing: -.01em; field-sizing: content;
+    grid-column: 1 / -1; display: block; width: 100%; border: 0; padding: 0; background: none; resize: none; overflow: hidden; color: var(--text);
+    font: 700 clamp(36px, 5.5vw, 72px)/1.02 var(--tv); text-transform: uppercase; field-sizing: content;
   }
-  #topic::placeholder { color: #bcb3a4; }
+  #topic::placeholder { color: #cbc4b5; }
   #topic:focus { outline: none; }
-  #topic:focus-visible { box-shadow: 0 2px 0 var(--ink); }
-  .matchup { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px; margin: 24px 0 32px; }
+  #topic:focus-visible { box-shadow: 0 2px 0 var(--judge); }
+  .matchup { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
   .matchup select {
-    appearance: none; border: 0; border-bottom: 1px solid currentColor; border-radius: 0; background: none;
-    padding: 0 22px 2px 0; font: 30px/1.2 var(--serif); cursor: pointer;
-    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
-    background-position: right 6px top 55%, right 0 top 55%; background-size: 6px 6px; background-repeat: no-repeat;
+    appearance: none; border: 1px solid var(--line); border-left: 4px solid currentColor; border-radius: 4px; padding: 10px 38px 10px 14px;
+    background: var(--panel); font: 600 20px var(--tv); letter-spacing: .04em; text-transform: uppercase; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(-45deg, transparent 50%, var(--muted) 50%);
+    background-position: right 18px top 52%, right 12px top 52%; background-size: 6px 6px; background-repeat: no-repeat;
   }
+  .matchup option { background: var(--panel); color: var(--text); }
   #for { color: var(--for); }
   #against { color: var(--against); }
-  .v { font: italic 30px var(--serif); color: var(--muted); }
-  button { border: 0; border-radius: 0; background: var(--ink); color: var(--paper); padding: 16px 26px; cursor: pointer; transition: background .2s, transform .1s; }
-  button:hover { background: var(--for); }
-  button:active { transform: translateY(1px); }
-  button:disabled { background: var(--muted); cursor: wait; }
+  .v { font: 600 18px var(--tv); color: var(--muted); }
 
-  .stage { margin-top: 56px; }
-  .arena { position: relative; aspect-ratio: 1344 / 756; overflow: hidden; background: #111 url(/static/arena/studio.jpg) 0 0 / 100% 100%; }
+  .stage { position: relative; container-type: inline-size; border-radius: 6px; overflow: hidden; background: #000; box-shadow: 0 24px 60px -30px rgba(20, 18, 12, .55); }
+  .stage:fullscreen { display: grid; place-items: center; border-radius: 0; }
+  .stage:fullscreen .arena { width: min(100vw, calc(100vh * 1344 / 756)); }
+  .arena { position: relative; width: 100%; aspect-ratio: 1344 / 756; overflow: hidden; background: #111 url(/static/arena/studio.jpg) 0 0 / 100% 100%; }
   .front { position: absolute; inset: 0; background: inherit; }
   .front.FOR { clip-path: polygon(18.5% 52%, 28.9% 52%, 28.9% 56.5%, 26.6% 56.6%, 26.6% 78%, 27.8% 78.7%, 27.8% 83.1%, 16.4% 83.1%, 16.4% 78.7%, 18.8% 78%, 19% 57.1%, 15.3% 59.1%, 15.2% 55.3%); }
   .front.AGAINST { clip-path: polygon(81.5% 52%, 71% 52%, 71% 56.5%, 73.3% 56.6%, 73.3% 78%, 72.2% 78.7%, 72.2% 83.1%, 83.6% 83.1%, 83.5% 78.7%, 81.2% 78%, 80.9% 57.1%, 84.6% 59.1%, 84.7% 55.3%); }
@@ -98,98 +104,113 @@
   .spot.FOR { --x: 22%; }
   .spot.AGAINST { --x: 78%; }
 
-  .mute { position: absolute; top: 14px; right: 14px; padding: 8px 12px; background: rgba(0, 0, 0, .45); color: var(--paper); }
-  .mute:hover { background: rgba(0, 0, 0, .7); }
-  .meter { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; margin-top: 22px; font: 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+
+  .bug { position: absolute; top: 3.5%; left: 2.5%; display: flex; max-width: 42%; font: 600 max(11px, 1.2cqw)/1 var(--tv); letter-spacing: .14em; text-transform: uppercase; }
+  .bug b { display: flex; align-items: center; gap: .5em; padding: .6em .8em; background: #3a3f49; color: #fff; }
+  .bug b::before { content: ""; width: .5em; height: .5em; border-radius: 50%; background: #fff; }
+  .live .bug b { background: var(--for); }
+  .live .bug b::before { animation: pulse 1.6s ease-in-out infinite; }
+  .bug span { padding: .6em 1em; background: rgba(10, 11, 14, .85); letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bug span:empty { display: none; }
+
+  .meter {
+    position: absolute; top: 3.5%; left: 50%; transform: translateX(-50%); width: 32cqw; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center; gap: .8em; padding: .6em .9em; background: rgba(10, 11, 14, .85); font: 600 max(11px, 1.2cqw)/1 var(--tv); letter-spacing: .1em; text-transform: uppercase;
+  }
   #meter-for { color: var(--for); }
   #meter-against { color: var(--against); }
-  .bar { position: relative; height: 10px; background: var(--against); }
+  .bar { position: relative; height: .5em; background: var(--against); }
   .bar i { position: absolute; inset: 0 auto 0 0; width: 50%; background: var(--for); transition: width 1.4s cubic-bezier(.3, 1.3, .5, 1); }
-  .bar::after { content: ""; position: absolute; left: 50%; top: -5px; bottom: -5px; width: 1px; background: var(--ink); }
-  .swing { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 3px 8px; background: var(--judge); color: var(--ink); font-style: normal; white-space: nowrap; opacity: 0; transition: opacity .3s; }
+  .bar::after { content: ""; position: absolute; left: 50%; top: -.35em; bottom: -.35em; width: 2px; background: #fff; }
+  .swing { position: absolute; left: 50%; top: calc(100% + 1.3em); transform: translateX(-50%); padding: .4em .7em; background: var(--judge); color: #111; font-style: normal; white-space: nowrap; opacity: 0; transition: opacity .3s; }
   .swing.show { opacity: 1; }
-  .names { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; margin-top: 18px; }
-  .role { padding-top: 10px; border-top: 3px solid var(--side); transition: opacity .4s; }
-  .role.JUDGE { text-align: center; }
-  .role.AGAINST { text-align: right; }
-  .live .role:not(.speaking):not(.won) { opacity: .45; }
-  .role small { display: block; color: var(--muted); }
-  .name { display: block; font: 28px/1.15 var(--serif); }
-  .badge { display: inline-block; visibility: hidden; margin-top: 8px; padding: 3px 8px; background: var(--judge); color: var(--ink); font-style: normal; }
+
+  .tools { position: absolute; top: 3.5%; right: 2.5%; display: flex; gap: .5em; }
+  .tools button { padding: .6em .8em; background: rgba(10, 11, 14, .75); color: #fff; font-size: max(11px, 1.1cqw); }
+  .tools button:hover { background: rgba(10, 11, 14, .95); color: #fff; }
+
+  .role { position: absolute; bottom: 4%; min-width: 19cqw; padding: .5em .9em .6em; background: rgba(10, 11, 14, .88); border-top: .28em solid var(--side); font-size: max(10px, 1.1cqw); transition: opacity .4s; }
+  .role.FOR { left: 2.5%; }
+  .role.AGAINST { right: 2.5%; text-align: right; }
+  .role.JUDGE { left: 50%; bottom: auto; top: 67.5%; transform: translateX(-50%); min-width: 0; text-align: center; font-size: max(9px, .8cqw); }
+  .live .role:not(.speaking):not(.won) { opacity: .55; }
+  .role small { display: block; font: 600 1em var(--tv); letter-spacing: .18em; text-transform: uppercase; color: var(--side); }
+  .name { display: block; font: 700 1.9em/1.05 var(--tv); letter-spacing: .02em; text-transform: uppercase; color: #fff; }
+  .badge { position: absolute; bottom: 100%; margin-bottom: .5em; padding: .3em .6em; visibility: hidden; background: var(--judge); color: #111; font: 700 1em var(--tv); letter-spacing: .14em; text-transform: uppercase; font-style: normal; }
+  .role.FOR .badge { left: 0; }
+  .role.AGAINST .badge { right: 0; }
   .won .badge { visibility: visible; }
 
-  .caption { margin: 40px 0 0; min-height: 8.5em; }
-  .caption .who::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; background: var(--side, var(--muted)); }
-  #caption-sources { margin-top: 6px; color: var(--muted); font: 12px var(--mono); letter-spacing: .06em; }
+  .caption { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); width: 46cqw; text-align: center; font-size: max(11px, 1cqw); }
+  .caption .who { display: table; margin: 0 auto .6em; padding: .3em .7em; background: var(--side, #3a3f49); color: #fff; font: 600 1.1em var(--tv); letter-spacing: .14em; text-transform: uppercase; }
+  #caption-sources { margin-bottom: .6em; font: 500 .9em var(--mono); color: #d0d3da; text-shadow: 0 1px 3px #000; }
+  #caption-sources:empty { display: none; }
+  #caption-text { display: inline; margin: 0; padding: .15em .45em; background: rgba(0, 0, 0, .75); color: #fff; font: 500 1.85em/1.5 var(--sans); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  #status { min-height: 1.5em; margin: 14px 0 0; font: 13px var(--mono); color: var(--muted); }
+
+  h2 { margin: 64px 0 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); font: 600 15px var(--tv); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+  .turn, .verdict { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+  .turn .who, .verdict .who { font: 600 15px var(--tv); letter-spacing: .12em; text-transform: uppercase; color: var(--side); }
+  .turn p, .verdict p { margin: 0; font: 17px/1.6 var(--sans); color: #2b2c30; }
+  .FOR { --side: var(--for); }
+  .AGAINST { --side: var(--against); }
+  .JUDGE { --side: var(--judge); }
+  .verdict { --side: #a5780f; }
   .sources { grid-column: 2; margin-top: -6px; font-size: 14px; color: var(--muted); }
   .sources ol { margin: 0; padding-left: 20px; }
-  .turn .sources p { margin: 6px 0 0; font: 14px/1.5 var(--sans); }
-  .turn .sources p.check { font: 11px var(--mono); }
+  .turn .sources p { margin: 6px 0 0; font: 14px/1.5 var(--sans); color: var(--muted); }
   .check { font: 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+  .turn .sources p.check { font: 11px var(--mono); }
   .check.supported { color: #2f7d4f; }
   .check.stretched { color: #a5700f; }
   .check.unsupported { color: var(--for); }
   .sources a { color: inherit; text-underline-offset: 3px; }
-  .sources a:hover { color: var(--ink); }
-  #caption-text { margin: 10px 0 0; max-width: 32em; font: clamp(22px, 2.6vw, 32px)/1.25 var(--serif); }
-  #status { color: var(--muted); }
-
-  h2 { font-weight: 400; color: var(--muted); margin: 72px 0 0; padding-bottom: 12px; border-bottom: 1px solid var(--ink); }
-  .turn, .verdict { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; padding: 20px 0; border-bottom: 1px solid var(--line); }
-  .turn .who { color: var(--side); }
-  .turn p, .verdict p { margin: 0; font: 21px/1.4 var(--serif); }
-  .verdict .who { color: var(--judge); }
-  .FOR { --side: var(--for); }
-  .AGAINST { --side: var(--against); }
-  .JUDGE { --side: var(--judge); }
+  .sources a:hover { color: var(--text); }
 
   .boards { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
-  .boards h3 { margin: 20px 0 0; font: 400 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .boards h3 { margin: 20px 0 0; font: 600 13px var(--tv); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
   .boards ol { list-style: none; margin: 0; padding: 0; counter-reset: rank; }
-  .boards li {
-    display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: baseline;
-    padding: 14px 0; border-bottom: 1px solid var(--line); counter-increment: rank;
-  }
-  .boards li::before { content: counter(rank); font: 12px var(--mono); color: var(--muted); }
-  .boards b { font: 400 24px/1.2 var(--serif); }
-  .boards span { font: 14px var(--mono); font-variant-numeric: tabular-nums; }
+  .boards li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--line); counter-increment: rank; }
+  .boards li::before { content: counter(rank); font: 13px var(--mono); color: var(--muted); }
+  .boards li:first-child b { color: var(--for); }
+  .boards b { font: 700 24px/1.1 var(--tv); text-transform: uppercase; letter-spacing: .02em; }
+  .boards span { font: 15px var(--mono); font-variant-numeric: tabular-nums; }
   .boards small { display: block; font: 12px var(--mono); color: var(--muted); text-align: right; }
   .boards .empty { color: var(--muted); padding: 14px 0; }
   #past { list-style: none; margin: 0; padding: 0; }
   #past button {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; align-items: baseline; width: 100%;
-    padding: 18px 0; background: none; color: var(--ink); text-align: left; text-transform: none; letter-spacing: 0;
-    font: 24px/1.2 var(--serif); border-bottom: 1px solid var(--line);
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; align-items: baseline; width: 100%; padding: 16px 0; border-radius: 0;
+    border-bottom: 1px solid var(--line); background: none; color: var(--text); text-align: left; text-transform: none; letter-spacing: .01em; font: 600 22px/1.2 var(--tv);
   }
   #past button:hover { background: none; color: var(--for); }
-  #past small { color: var(--muted); overflow-wrap: anywhere; }
+  #past small { font: 12px var(--mono); letter-spacing: 0; color: var(--muted); overflow-wrap: anywhere; }
 
   @media (max-width: 700px) {
-    .stage { gap: 12px; margin-top: 40px; }
-    .matchup select, .v { font-size: 26px; }
-    .name { font-size: 18px; }
-    .names { gap: 10px; }
-    .role small { font-size: 10px; letter-spacing: .08em; }
+    form { grid-template-columns: 1fr; }
+    .matchup select { font-size: 17px; }
+    .caption { position: static; transform: none; width: auto; padding: 14px 0 0; text-align: left; font-size: 12px; }
+    .role { min-width: 0; font-size: 8px; }
+    .role.JUDGE, .bug span, .tools .full { display: none; }
+    .meter { width: 56cqw; font-size: 10px; }
     .turn, .verdict, #past button { grid-template-columns: 1fr; gap: 6px; }
     .boards { grid-template-columns: 1fr; gap: 8px; }
-    .top span:last-child { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .person, .role, .spot, button { transition: none; }
-    .body, .speaking .face, .face.nod, .face.shake { animation: none; }
+    .person, .role, .spot, button, .bar i { transition: none; }
+    .body, .speaking .face, .face.nod, .face.shake, .onair::before, .bug b::before { animation: none !important; }
   }
 </style>
 </head>
 <body>
 <main>
-<header class="top"><span>AI Debate Arena</span><span>Three rounds · one judge · Amazon Nova</span></header>
+<header class="top"><span class="brand">AI Debate Arena</span><span class="onair">Live</span></header>
 
 <form id="form">
-  <label class="kicker" for="topic">The motion</label>
+  <label class="kicker" for="topic">Tonight's motion</label>
   <textarea id="topic" rows="1" placeholder="Pineapple belongs on pizza" required></textarea>
   <div class="matchup">
     <select id="for" aria-label="Arguing for"></select>
-    <span class="v">v.</span>
+    <span class="v">v</span>
     <select id="against" aria-label="Arguing against"></select>
   </div>
   <button id="start">Start the debate</button>
@@ -208,25 +229,26 @@
     <div class="front mic r1"></div>
     <div class="front mic r2"></div>
     <div class="spot" id="spot"></div>
-    <button class="mute" id="mute" type="button" aria-pressed="false">Sound on</button>
   </div>
+  <div class="bug"><b>Live</b><span id="motion"></span></div>
   <div class="meter">
     <span id="meter-for">For 0</span>
     <div class="bar"><i id="meter-fill"></i><em class="swing" id="swing"></em></div>
     <span id="meter-against">0 Against</span>
   </div>
-  <div class="names">
-    <div class="role FOR"><small>For</small><b class="name" id="name-FOR"></b><em class="badge">Winner</em></div>
-    <div class="role JUDGE"><small>Judge</small><b class="name">The Judge</b></div>
-    <div class="role AGAINST"><small>Against</small><b class="name" id="name-AGAINST"></b><em class="badge">Winner</em></div>
+  <div class="tools">
+    <button id="mute" type="button" aria-pressed="false">Sound on</button>
+    <button class="full" id="full" type="button">Full screen</button>
+  </div>
+  <div class="role FOR"><em class="badge">Winner</em><small>For</small><b class="name" id="name-FOR"></b></div>
+  <div class="role JUDGE"><small>Judge</small><b class="name">The Judge</b></div>
+  <div class="role AGAINST"><em class="badge">Winner</em><small>Against</small><b class="name" id="name-AGAINST"></b></div>
+  <div class="caption" id="caption">
+    <div class="who" id="caption-who">Waiting</div>
+    <div id="caption-sources"></div>
+    <p id="caption-text">Write a motion, pick two sides and start the debate.</p>
   </div>
 </section>
-
-<div class="caption" id="caption">
-  <div class="who" id="caption-who">Waiting</div>
-  <div id="caption-sources"></div>
-  <p id="caption-text">Write a motion, pick two sides and start the debate.</p>
-</div>
 <p id="status"></p>
 
 <h2>Transcript</h2>
@@ -283,7 +305,7 @@ const LEAN = {
 
 function setSpeaker(side) {
   speaking = side;
-  $("stage").classList.toggle("live", side !== null);
+  document.body.classList.toggle("live", side !== null);
   $("spot").className = "spot " + (side || "");
   $("caption").className = "caption " + (side || "");
   for (const s of SIDES) {
@@ -334,6 +356,13 @@ function say(side, character, title, text, after, sources = []) {
   if (!playing) playNext();
 }
 
+// TV style: one short page of words at a time
+function subtitle(words, shown) {
+  shown = Math.min(shown, words.length);
+  const start = Math.floor(Math.max(shown - 1, 0) / 14) * 14;
+  $("caption-text").textContent = words.slice(start, shown).join(" ");
+}
+
 async function playNext() {
   const line = queue.shift();
   if (!line) {
@@ -352,7 +381,7 @@ async function playNext() {
   const finish = () => {
     if (line.run !== run || !current || current.line !== line) return;
     current = null;
-    $("caption-text").textContent = line.text;
+    subtitle(line.text.split(" "), Infinity);
     if (line.after) line.after();
     setTimeout(playNext, 1800);
   };
@@ -382,7 +411,7 @@ setInterval(() => {
   if (current) {
     const { audio, words } = current;
     const done = audio ? audio.currentTime / (audio.duration || Infinity) : (Date.now() - current.start) / current.length;
-    $("caption-text").textContent = words.slice(0, Math.ceil(done * words.length)).join(" ");
+    subtitle(words, Math.ceil(done * words.length));
     loud = audio ? loudness() > .03 : done < 1 && Math.random() < .7;
     if (!audio && done >= 1) {
       const line = current.line;
@@ -396,6 +425,14 @@ setInterval(() => {
     $("face-" + side).classList.toggle("open", side === speaking && mouthOpen);
   }
 }, 110);
+
+$("full").addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else $("stage").requestFullscreen();
+});
+document.addEventListener("fullscreenchange", () => {
+  $("full").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+});
 
 $("mute").addEventListener("click", () => {
   startAudio();
@@ -536,6 +573,7 @@ function pick() {
 
 $("for").addEventListener("change", pick);
 $("against").addEventListener("change", pick);
+$("topic").addEventListener("input", () => ($("motion").textContent = $("topic").value.trim()));
 $("topic").addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
@@ -614,6 +652,7 @@ async function openDebate(id) {
   const d = await (await fetch("/debates/" + id)).json();
   const chars = { FOR: d.for_character, AGAINST: d.against_character };
   $("topic").value = d.topic;
+  $("motion").textContent = d.topic;
   $("for").value = chars.FOR;
   $("against").value = chars.AGAINST;
   setPerson("FOR", chars.FOR);
@@ -632,7 +671,7 @@ async function openDebate(id) {
     }, t.sources || []);
   }
   showVerdict(d.winner, chars[d.winner], d.for_total, d.against_total, d.reasons);
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 let speech;
@@ -682,6 +721,8 @@ $("form").addEventListener("submit", async e => {
   $("start").disabled = true;
   $("debate").innerHTML = "";
   $("status").textContent = "Debating";
+  $("motion").textContent = $("topic").value.trim();
+  $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
   startAudio();
   reset();
   turn = null;
