@@ -62,7 +62,18 @@
   .stage { position: relative; container-type: inline-size; border-radius: 6px; overflow: hidden; background: #000; box-shadow: 0 24px 60px -30px rgba(20, 18, 12, .55); }
   .stage:fullscreen { display: grid; place-items: center; border-radius: 0; }
   .stage:fullscreen .arena { width: min(100vw, calc(100vh * 1344 / 756)); }
-  .arena { position: relative; width: 100%; aspect-ratio: 1344 / 756; overflow: hidden; background: #111 url(/static/arena/studio.jpg) 0 0 / 100% 100%; }
+  .arena { position: relative; width: 100%; aspect-ratio: 1344 / 756; overflow: hidden; background: #111 url(/static/arena/studio.jpg) 0 0 / 100% 100%; transition: transform 1.8s cubic-bezier(.45, 0, .2, 1); }
+  /* zooming from the frame's edge pulls the speaker inwards without ever showing a gap */
+  .arena[data-focus=FOR] { transform-origin: 0 45%; }
+  .arena[data-focus=AGAINST] { transform-origin: 100% 45%; }
+  .arena[data-focus=JUDGE] { transform-origin: 50% 45%; }
+  .arena.close { transform: scale(1.4); }
+  .arena.close[data-focus=JUDGE] { transform: scale(1.6); }
+  .arena::after {
+    content: ""; position: absolute; inset: -50%; pointer-events: none; opacity: .09; mix-blend-mode: overlay; animation: grain .5s steps(3) infinite;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  @keyframes grain { 33% { transform: translate(-2%, 1%); } 66% { transform: translate(1%, -2%); } }
   .front { position: absolute; inset: 0; background: inherit; }
   .front.FOR { clip-path: polygon(18.5% 52%, 28.9% 52%, 28.9% 56.5%, 26.6% 56.6%, 26.6% 78%, 27.8% 78.7%, 27.8% 83.1%, 16.4% 83.1%, 16.4% 78.7%, 18.8% 78%, 19% 57.1%, 15.3% 59.1%, 15.2% 55.3%); }
   .front.AGAINST { clip-path: polygon(81.5% 52%, 71% 52%, 71% 56.5%, 73.3% 56.6%, 73.3% 78%, 72.2% 78.7%, 72.2% 83.1%, 83.6% 83.1%, 83.5% 78.7%, 81.2% 78%, 80.9% 57.1%, 84.6% 59.1%, 84.7% 55.3%); }
@@ -81,14 +92,20 @@
   .body { animation: breathe 5s ease-in-out infinite; transform-origin: 50% 100%; }
   .AGAINST .body { animation-delay: -1.7s; }
   .JUDGE .body { animation-delay: -3.1s; animation-duration: 6s; }
-  .face { position: relative; aspect-ratio: 1; transform-origin: 50% 90%; }
+  .face { position: relative; aspect-ratio: 1; transform-origin: 50% 90%; filter: drop-shadow(0 .3cqw .9cqw rgba(0, 0, 0, .55)); }
   .speaking .face { animation: sway 3.4s ease-in-out infinite; }
   .face.nod { animation: nod .8s ease-in-out; }
   .face.shake { animation: shake .9s ease-in-out; }
-  .face img { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; filter: brightness(.8) contrast(1.05) saturate(.85) sepia(.08); }
+  .face img { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; filter: brightness(.8) contrast(1.05) saturate(.85) sepia(.08) blur(.3px); }
+  /* studio light falls off at the edges of the body, and the warm spots above catch the hair */
+  .face::before {
+    content: ""; position: absolute; inset: 0; z-index: 1; mix-blend-mode: multiply; pointer-events: none;
+    background: radial-gradient(ellipse 55% 60% at 50% 32%, transparent 45%, rgba(25, 14, 6, .5) 100%);
+    -webkit-mask: var(--mask) 0 0 / 100% 100%; mask: var(--mask) 0 0 / 100% 100%;
+  }
   .face::after {
-    content: ""; position: absolute; inset: 0; mix-blend-mode: screen; pointer-events: none;
-    background: linear-gradient(to top, var(--glow), transparent 28%);
+    content: ""; position: absolute; inset: 0; z-index: 1; mix-blend-mode: screen; pointer-events: none;
+    background: linear-gradient(to top, var(--glow), transparent 28%), linear-gradient(to bottom, rgba(255, 210, 150, .2), transparent 25%);
     -webkit-mask: var(--mask) 0 0 / 100% 100%; mask: var(--mask) 0 0 / 100% 100%;
   }
   .face .closed, .face.open .talk { visibility: visible; }
@@ -155,6 +172,7 @@
   .FOR { --side: var(--for); }
   .AGAINST { --side: var(--against); }
   .JUDGE { --side: var(--judge); }
+  .HOST { --side: #5b6170; }
   .verdict { --side: #a5780f; }
   .sources { grid-column: 2; margin-top: -6px; font-size: 14px; color: var(--muted); }
   .sources ol { margin: 0; padding-left: 20px; }
@@ -197,7 +215,8 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .person, .role, .spot, button, .bar i { transition: none; }
-    .body, .speaking .face, .face.nod, .face.shake, .onair::before, .bug b::before { animation: none !important; }
+    .body, .speaking .face, .face.nod, .face.shake, .onair::before, .bug b::before, .arena::after { animation: none !important; }
+    .arena { transition: none; }
   }
 </style>
 </head>
@@ -303,8 +322,16 @@ const LEAN = {
   JUDGE: { FOR: "1.5deg", AGAINST: "-1.5deg" },
 };
 
+// like a TV director: close-up on whoever talks, back to the wide shot between speeches
+function camera(side) {
+  const arena = document.querySelector(".arena");
+  if (SIDES.includes(side)) arena.dataset.focus = side;
+  arena.classList.toggle("close", SIDES.includes(side));
+}
+
 function setSpeaker(side) {
   speaking = side;
+  camera(side);
   document.body.classList.toggle("live", side !== null);
   $("spot").className = "spot " + (side || "");
   $("caption").className = "caption " + (side || "");
@@ -322,12 +349,29 @@ let current = null;
 let audioCtx, analyser, volume;
 const wave = new Uint8Array(512);
 
+// fake room sound: a burst of noise that fades out, like a voice bouncing round the studio
+function studioEcho(ctx, seconds = 1.1) {
+  const length = Math.floor(ctx.sampleRate * seconds);
+  const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 4;
+  }
+  return buffer;
+}
+
 function startAudio() {
   if (!audioCtx) {
     audioCtx = new AudioContext();
     analyser = audioCtx.createAnalyser();
     volume = audioCtx.createGain();
-    analyser.connect(volume).connect(audioCtx.destination);
+    const room = audioCtx.createConvolver();
+    const echo = audioCtx.createGain();
+    room.buffer = studioEcho(audioCtx);
+    echo.gain.value = .16;
+    analyser.connect(volume);
+    analyser.connect(room).connect(echo).connect(volume);
+    volume.connect(audioCtx.destination);
   }
   audioCtx.resume();
 }
@@ -382,6 +426,7 @@ async function playNext() {
     if (line.run !== run || !current || current.line !== line) return;
     current = null;
     subtitle(line.text.split(" "), Infinity);
+    camera(null);
     if (line.after) line.after();
     setTimeout(playNext, 1800);
   };
@@ -416,6 +461,7 @@ setInterval(() => {
     if (!audio && done >= 1) {
       const line = current.line;
       current = null;
+      camera(null);
       if (line.after) line.after();
       setTimeout(playNext, 1800);
     }
@@ -595,7 +641,20 @@ function addRow(className, title, text, hidden = false) {
   return body;
 }
 
+const HOST = {
+  opening: c => `Good evening, and welcome to the Arena. Tonight's motion: ${$("topic").value.trim()}. ` +
+    `Arguing for, ${c.FOR}. Arguing against, ${c.AGAINST}. ${c.FOR}, you're up first.`,
+  rebuttal: c => `Time for rebuttals. ${c.FOR}, your reply.`,
+  closing: c => `And now, closing statements. ${c.FOR}, make it count.`,
+  verdict: () => "That's the debate. Judge, the floor is yours.",
+};
+
+function host(moment, chars) {
+  say("HOST", "The Host", "The Host", HOST[moment](chars));
+}
+
 function showVerdict(winner, name, forTotal, againstTotal, reasons) {
+  host("verdict");
   const title = `${name} wins, ${forTotal} to ${againstTotal}`;
   const row = addRow("verdict", "Verdict · " + title, reasons, true).parentElement;
   say("JUDGE", "The Judge", "The Judge · " + title, `${name} wins, ${forTotal} to ${againstTotal}. ${reasons}`, () => {
@@ -662,6 +721,7 @@ async function openDebate(id) {
   startAudio();
   reset();
   for (const t of d.turns) {
+    if (t.side === "FOR") host(t.round, chars);
     const title = `${chars[t.side]} · ${t.round}`;
     const row = addRow("turn " + t.side, title, t.text, true).parentElement;
     addSources(row, t);
@@ -676,6 +736,7 @@ async function openDebate(id) {
 
 let speech;
 let turn = null;
+let liveChars;
 
 function sendTurn() {
   const t = turn;
@@ -692,6 +753,7 @@ function sendTurn() {
 function show(event) {
   if (event.type === "turn") {
     sendTurn();
+    if (event.side === "FOR") host(event.round, liveChars);
     const title = `${event.character} · ${event.round}`;
     speech = addRow("turn " + event.side, title, "", true);
     turn = { side: event.side, character: event.character, title };
@@ -726,6 +788,7 @@ $("form").addEventListener("submit", async e => {
   startAudio();
   reset();
   turn = null;
+  liveChars = { FOR: $("for").value, AGAINST: $("against").value };
 
   const res = await fetch("/debate", {
     method: "POST",

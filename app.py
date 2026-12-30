@@ -20,6 +20,7 @@ VOICES = {
     "The Lawyer": "Brian",
     "The Aussie Tradie": "Aria",
     "The Judge": "Spencer",
+    "The Host": "Olivia",
 }
 AUDIO = Path("audio")
 polly = boto3.Session(profile_name="debate", region_name="ap-southeast-2").client("polly")
