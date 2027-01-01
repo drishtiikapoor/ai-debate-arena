@@ -8,8 +8,24 @@ voices, and an AI judge scores every exchange while a tug-of-war meter swings. R
 - **Safety:** the topic is checked first; hate, violence, self-harm and dangerous how-tos are blocked.
 - **Research:** before each speech the debater picks its own web searches (Bedrock tool use, Tavily) and cites sources.
 - **Fact-check:** every citation is checked against the source: supported, stretched or unsupported.
-- **Voice:** speeches stream live, Amazon Polly reads them out and the mouths move with the voice.
+- **Studio:** speeches stream live as TV subtitles, Amazon Polly reads them out, mouths move with the voice, the
+  camera zooms on the speaker and a host runs the show.
 - **Judging:** a live score after each exchange, then a verdict on logic, evidence and rebuttal.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    page["Web page<br/>studio, subtitles, meter"] -- "topic + characters" --> app["FastAPI<br/>app.py"]
+    app -- "live events (NDJSON)" --> page
+    app --> safety["safety.py<br/>topic check"]
+    app --> debate["debate.py<br/>3 rounds, scoring, judge"]
+    debate --> research["research.py<br/>search + fact-check"]
+    research --> tavily[("Tavily<br/>web search")]
+    safety & debate & research --> nova["Amazon Bedrock<br/>Nova"]
+    app --> polly["Amazon Polly<br/>voices"]
+    app --> db[("SQLite<br/>saved debates")]
+```
 
 ## Judge bias test
 
@@ -28,7 +44,8 @@ A small length bias is still open. Details in [bias-report.md](bias-report.md).
 
 ## Tournament
 
-`tournament.py` plays every pair twice with sides swapped and ranks them with Elo ratings.
+`tournament.py` plays every pair twice with sides swapped and ranks them with Elo ratings. Ratings after the
+tournament:
 
 | Character | Rating | | Model (same character) | Rating |
 |---|---|---|---|---|
