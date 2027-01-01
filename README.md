@@ -1,5 +1,7 @@
 # AI Debate Arena
 
+![AI Debate Arena](docs/demo.gif)
+
 Pick a topic and two AI characters. They research the web, argue it over three rounds in a TV studio with their own
 voices, and an AI judge scores every exchange while a tug-of-war meter swings. Runs on Amazon Nova (Bedrock).
 
